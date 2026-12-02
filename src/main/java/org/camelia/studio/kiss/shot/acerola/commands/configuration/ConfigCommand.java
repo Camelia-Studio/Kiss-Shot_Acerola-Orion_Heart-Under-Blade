@@ -40,12 +40,12 @@ public class ConfigCommand implements ISlashCommand {
 
     @Override
     public DefaultMemberPermissions defaultPermissions() {
-        return DefaultMemberPermissions.enabledFor(Permission.ADMINISTRATOR);
+        return DefaultMemberPermissions.enabledFor(Permission.MANAGE_SERVER);
     }
 
     @Override
     public Set<Permission> requiredPermissions() {
-        return Set.of(Permission.ADMINISTRATOR);
+        return Set.of(Permission.MANAGE_SERVER);
     }
 
     @Override

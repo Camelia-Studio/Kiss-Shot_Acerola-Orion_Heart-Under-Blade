@@ -59,7 +59,7 @@ Les permissions supplémentaires seront détectées selon les modules choisis pe
 La configuration est réservée :
 
 - au propriétaire du serveur ;
-- aux membres possédant la permission native Discord `ADMINISTRATOR`.
+- aux membres possédant la permission native Discord `MANAGE_SERVER` (« Gérer le serveur »), incluse dans `ADMINISTRATOR`.
 
 Le contrôle porte sur la permission Discord, pas sur le nom ou l'identifiant d'un rôle.
 
@@ -119,7 +119,7 @@ Toutes les dates seront stockées en UTC et affichées avec les timestamps natif
 
 | Module | Permission utilisateur par défaut |
 |---|---|
-| Configuration | `ADMINISTRATOR` ou propriétaire |
+| Configuration | `MANAGE_SERVER` ou propriétaire |
 | Avertissements | `MODERATE_MEMBERS` |
 | Musique | Accessible à tous |
 | Enregistrement vocal | `MANAGE_CHANNEL` |

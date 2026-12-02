@@ -31,8 +31,8 @@ public class ConfigDashboardListener extends ListenerAdapter {
         if (event.getGuild() == null || event.getMember() == null || event.getValues().isEmpty()) {
             return;
         }
-        if (!event.getMember().hasPermission(Permission.ADMINISTRATOR)) {
-            event.reply("Cette configuration est réservée aux administrateurs.")
+        if (!event.getMember().hasPermission(Permission.MANAGE_SERVER)) {
+            event.reply("Cette configuration est réservée aux membres qui ont la permission « Gérer le serveur ».")
                     .setEphemeral(true)
                     .queue();
             return;
@@ -64,8 +64,8 @@ public class ConfigDashboardListener extends ListenerAdapter {
                     .queue();
             return;
         }
-        if (!event.getMember().hasPermission(Permission.ADMINISTRATOR)) {
-            event.reply("Cette configuration est réservée aux administrateurs.")
+        if (!event.getMember().hasPermission(Permission.MANAGE_SERVER)) {
+            event.reply("Cette configuration est réservée aux membres qui ont la permission « Gérer le serveur ».")
                     .setEphemeral(true)
                     .queue();
             return;
