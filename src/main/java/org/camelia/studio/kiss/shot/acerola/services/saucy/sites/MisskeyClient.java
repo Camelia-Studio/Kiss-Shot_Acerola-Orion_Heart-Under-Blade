@@ -2,6 +2,7 @@ package org.camelia.studio.kiss.shot.acerola.services.saucy.sites;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyLinkCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,13 +17,28 @@ import java.util.Map;
 import java.util.Optional;
 
 interface MisskeyGateway {
+    /**
+     * @throws MisskeyRestrictedByServerException si l'instance réserve cette note aux personnes connectées
+     */
     Optional<MisskeyNote> getNote(String baseUrl, String id);
+
+    /**
+     * Adresse d'origine d'une note venue d'un autre serveur, telle que l'instance l'indique par redirection.
+     */
+    Optional<String> findOriginalUrl(String baseUrl, String id);
+}
+
+class MisskeyRestrictedByServerException extends RuntimeException {
+    MisskeyRestrictedByServerException(String message) {
+        super(message);
+    }
 }
 
 public class MisskeyClient implements MisskeyGateway {
     private static final Logger logger = LoggerFactory.getLogger(MisskeyClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
     private static final int MAX_LOGGED_LENGTH = 200;
+    private static final String RESTRICTED_BY_SERVER = "CONTENT_RESTRICTED_BY_SERVER";
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -77,6 +93,36 @@ public class MisskeyClient implements MisskeyGateway {
         return note;
     }
 
+    /**
+     * Une instance Misskey redirige les clients ActivityPub vers l'originale d'une note qu'elle n'héberge pas.
+     * La redirection n'est pas suivie ici : l'appelant décide si l'instance d'origine est autorisée.
+     */
+    @Override
+    public Optional<String> findOriginalUrl(String baseUrl, String id) {
+        String noteUrl = normalizeBaseUrl(baseUrl) + "/notes/" + id;
+        try {
+            URI noteUri = URI.create(noteUrl);
+            HttpRequest request = HttpRequest.newBuilder(noteUri)
+                    .timeout(REQUEST_TIMEOUT)
+                    .header("Accept", "application/activity+json")
+                    .GET()
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 300 || response.statusCode() >= 400) {
+                return Optional.empty();
+            }
+
+            return response.headers().firstValue("Location")
+                    .map(location -> noteUri.resolve(location).toString());
+        } catch (IllegalArgumentException | IOException exception) {
+            logger.warn("Failed to find the original of Misskey note {}: {}", noteUrl, excerpt(exception.toString()));
+            return Optional.empty();
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        }
+    }
+
     private Optional<MisskeyNote> parseUsableNote(String json) {
         try {
             MisskeyNote note = objectMapper.readValue(json, MisskeyNote.class);
@@ -100,6 +146,10 @@ public class MisskeyClient implements MisskeyGateway {
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                if (RESTRICTED_BY_SERVER.equals(misskeyError(response).path("code").asText())) {
+                    throw new MisskeyRestrictedByServerException(errorReason(response));
+                }
+
                 logger.warn(
                         "Misskey note {}/notes/{} unavailable: HTTP {}, {}",
                         baseUrl,
@@ -131,20 +181,23 @@ public class MisskeyClient implements MisskeyGateway {
      * d'un intermédiaire : l'en-tête cf-mitigated signale alors un blocage par Cloudflare.
      */
     private String errorReason(HttpResponse<String> response) {
-        String body = response.body() == null ? "" : response.body();
-        try {
-            JsonNode error = objectMapper.readTree(body).path("error");
-            if (error.hasNonNull("code")) {
-                return excerpt("%s (%s)".formatted(error.path("code").asText(), error.path("message").asText()));
-            }
-        } catch (IOException ignored) {
-            // Réponse non JSON : le début du corps est journalisé tel quel.
+        JsonNode error = misskeyError(response);
+        if (error.hasNonNull("code")) {
+            return excerpt("%s (%s)".formatted(error.path("code").asText(), error.path("message").asText()));
         }
 
         String cloudflare = response.headers().firstValue("cf-mitigated")
                 .map(value -> "blocked by Cloudflare (" + excerpt(value) + "), ")
                 .orElse("");
-        return cloudflare + "body: " + excerpt(body);
+        return cloudflare + "body: " + excerpt(response.body() == null ? "" : response.body());
+    }
+
+    private JsonNode misskeyError(HttpResponse<String> response) {
+        try {
+            return objectMapper.readTree(response.body() == null ? "" : response.body()).path("error");
+        } catch (IOException notJson) {
+            return MissingNode.getInstance();
+        }
     }
 
     private static String excerpt(String value) {

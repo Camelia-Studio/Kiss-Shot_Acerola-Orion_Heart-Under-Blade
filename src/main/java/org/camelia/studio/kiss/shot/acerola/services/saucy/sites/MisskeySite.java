@@ -34,11 +34,13 @@ public class MisskeySite implements SaucySite {
     private static final String DESCRIPTION_TRUNCATION_SUFFIX = "...";
 
     private final MisskeyGateway gateway;
+    private final List<String> allowedDomains;
     private final Pattern urlPattern;
 
     MisskeySite(MisskeyGateway gateway, SaucyLinkEmbedConfig config) {
         this.gateway = gateway;
-        this.urlPattern = urlPattern(config.misskeyDomains());
+        this.allowedDomains = normalizeDomains(config.misskeyDomains());
+        this.urlPattern = urlPattern(allowedDomains);
     }
 
     public MisskeySite(SaucyLinkEmbedConfig config, SaucyLinkCache<String> cache) {
@@ -89,7 +91,29 @@ public class MisskeySite implements SaucySite {
             return Optional.empty();
         }
 
-        Optional<MisskeyNote> note = gateway.getNote(baseUrl, id);
+        Optional<MisskeyNote> note;
+        try {
+            note = gateway.getNote(baseUrl, id);
+        } catch (MisskeyRestrictedByServerException restricted) {
+            Optional<SaucyMatch> original = findAllowedOriginal(match, baseUrl, id, restricted.getMessage());
+            if (original.isEmpty()) {
+                return Optional.empty();
+            }
+
+            baseUrl = original.get().groups().get("baseUrl");
+            id = original.get().groups().get("id");
+            try {
+                note = gateway.getNote(baseUrl, id);
+            } catch (MisskeyRestrictedByServerException originalRestricted) {
+                logger.warn(
+                        "Misskey note {} unavailable: its original {} is restricted too: {}",
+                        match.url(),
+                        original.get().url(),
+                        originalRestricted.getMessage()
+                );
+                return Optional.empty();
+            }
+        }
         if (note.isEmpty()) {
             return Optional.empty();
         }
@@ -112,6 +136,38 @@ public class MisskeySite implements SaucySite {
                 List.of(),
                 sensitive
         ));
+    }
+
+    /**
+     * Certaines instances réservent aux personnes connectées les notes venues d'autres serveurs. L'originale
+     * est alors lue sur son instance, à condition que celle-ci soit configurée.
+     */
+    private Optional<SaucyMatch> findAllowedOriginal(SaucyMatch match, String baseUrl, String id, String reason) {
+        Optional<String> originalUrl = gateway.findOriginalUrl(baseUrl, id);
+        if (originalUrl.isEmpty()) {
+            logger.warn("Misskey note {} unavailable: {}, no original note found", match.url(), reason);
+            return Optional.empty();
+        }
+
+        String url = originalUrl.get();
+        List<SaucyMatch> originals = match(url, 1);
+        if (!originals.isEmpty() && url.startsWith(originals.getFirst().url())) {
+            logger.info("Misskey note {} is restricted by its instance, using original {}", match.url(), url);
+            return Optional.of(originals.getFirst());
+        }
+
+        String instance = normalizeDomain(url);
+        if (allowedDomains.contains(instance)) {
+            logger.warn("Misskey note {} unavailable: its original {} is not a note URL", match.url(), url);
+        } else {
+            logger.warn(
+                    "Misskey note {} unavailable: instance {} is not in SAUCY_MISSKEY_DOMAINS, original {} not read",
+                    match.url(),
+                    instance,
+                    url
+            );
+        }
+        return Optional.empty();
     }
 
     private static List<MessageEmbed> embeds(
@@ -239,21 +295,23 @@ public class MisskeySite implements SaucySite {
         }
     }
 
-    private static Pattern urlPattern(List<String> domains) {
+    private static List<String> normalizeDomains(List<String> domains) {
         List<String> configuredDomains = domains == null ? List.of() : domains;
-        List<String> normalizedDomains = configuredDomains.stream()
+        return configuredDomains.stream()
                 .map(MisskeySite::normalizeDomain)
                 .filter(domain -> !domain.isBlank())
                 .distinct()
-                .map(Pattern::quote)
                 .toList();
+    }
 
+    private static Pattern urlPattern(List<String> normalizedDomains) {
         if (normalizedDomains.isEmpty()) {
             return Pattern.compile("a^");
         }
 
+        List<String> quotedDomains = normalizedDomains.stream().map(Pattern::quote).toList();
         return Pattern.compile(
-                "(?i:(?<scheme>https?)://(?:www\\.)?(?<domain>" + String.join("|", normalizedDomains) + "))/notes/" +
+                "(?i:(?<scheme>https?)://(?:www\\.)?(?<domain>" + String.join("|", quotedDomains) + "))/notes/" +
                         "(?<id>[0-9a-z]+)(?=$|[\\s<>)\\].,!?:;]|\\?)"
         );
     }

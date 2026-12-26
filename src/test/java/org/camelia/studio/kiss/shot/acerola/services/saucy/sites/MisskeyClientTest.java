@@ -34,6 +34,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MisskeyClientTest {
@@ -126,6 +127,33 @@ class MisskeyClientTest {
         assertTrue(logsWhenFetching(response(200, " ")).getFirst().endsWith("empty response body"));
         assertTrue(logsWhenFetching(response(200, "<html>maintenance</html>")).getFirst()
                 .endsWith("unexpected response body: <html>maintenance</html>"));
+    }
+
+    @Test
+    void signalsNotesRestrictedByServer() {
+        MisskeyClient client = client(new RecordingHttpClient(response(400, """
+                {"error":{"message":"Please sign in to view.","code":"CONTENT_RESTRICTED_BY_SERVER"}}
+                """)));
+
+        assertThrows(MisskeyRestrictedByServerException.class,
+                () -> client.getNote("https://misskey.flowers", "abc123"));
+    }
+
+    @Test
+    void findsOriginalUrlFromRedirectOnly() {
+        RecordingHttpClient httpClient = new RecordingHttpClient(
+                new FakeHttpResponse<>(302, "", HttpHeaders.of(
+                        Map.of("Location", List.of("https://misskey.io/notes/orig1")), (name, value) -> true)),
+                response(200, "{}")
+        );
+        MisskeyClient client = client(httpClient);
+
+        assertEquals(Optional.of("https://misskey.io/notes/orig1"),
+                client.findOriginalUrl("https://misskey.flowers", "abc123"));
+        assertTrue(client.findOriginalUrl("https://misskey.flowers", "abc123").isEmpty());
+        HttpRequest request = httpClient.requests().getFirst();
+        assertEquals(URI.create("https://misskey.flowers/notes/abc123"), request.uri());
+        assertEquals(Optional.of("application/activity+json"), request.headers().firstValue("Accept"));
     }
 
     private static List<String> logsWhenFetching(HttpResponse<String> response) {
