@@ -36,6 +36,8 @@ public class MisskeySite implements SaucySite {
     private static final String INSTANCE_NOT_ALLOWED_MESSAGE =
             "Aperçu impossible : cette note vient de `%s`, une instance qui n'est pas dans la liste autorisée.\n"
                     + "Note d'origine : <%s>";
+    private static final String RESTRICTED_BY_USER_MESSAGE =
+            "Aperçu impossible : l'auteur demande d'être connecté pour voir cette note.";
 
     private final MisskeyGateway gateway;
     private final List<String> allowedDomains;
@@ -81,6 +83,9 @@ public class MisskeySite implements SaucySite {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 return processSynchronously(match);
+            } catch (MisskeyRestrictedByUserException restricted) {
+                logger.info("Misskey note {} unavailable: {}", match.url(), restricted.getMessage());
+                return Optional.of(notice(RESTRICTED_BY_USER_MESSAGE));
             } catch (RuntimeException exception) {
                 logger.warn("Failed to build Misskey preview for {}", match.url(), exception);
                 return Optional.empty();
@@ -169,8 +174,12 @@ public class MisskeySite implements SaucySite {
     }
 
     /**
-     * Répond dans le salon : sans explication, la personne croirait à une panne du bot.
+     * Réponse sans aperçu : sans explication dans le salon, la personne croirait à une panne du bot.
      */
+    private static SaucyProcessResponse notice(String text) {
+        return new SaucyProcessResponse(text, List.of(), List.of(), false);
+    }
+
     private Optional<SaucyProcessResponse> originalNotAllowed(SaucyMatch match, String originalUrl) {
         String instance = normalizeDomain(originalUrl);
         if (allowedDomains.contains(instance)) {
@@ -184,12 +193,7 @@ public class MisskeySite implements SaucySite {
                 instance,
                 originalUrl
         );
-        return Optional.of(new SaucyProcessResponse(
-                INSTANCE_NOT_ALLOWED_MESSAGE.formatted(instance, originalUrl),
-                List.of(),
-                List.of(),
-                false
-        ));
+        return Optional.of(notice(INSTANCE_NOT_ALLOWED_MESSAGE.formatted(instance, originalUrl)));
     }
 
     private static List<MessageEmbed> embeds(

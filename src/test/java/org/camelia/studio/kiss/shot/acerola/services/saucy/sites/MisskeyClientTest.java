@@ -101,12 +101,21 @@ class MisskeyClientTest {
     @Test
     void logsMisskeyErrorCodeWhenNoteIsRefused() {
         List<String> logs = logsWhenFetching(response(400, """
-                {"error":{"message":"Content restricted by user. Please sign in to view.",
-                "code":"CONTENT_RESTRICTED_BY_USER","kind":"client"}}
+                {"error":{"message":"No such note.","code":"NO_SUCH_NOTE","kind":"client"}}
                 """));
 
         assertEquals(List.of("Misskey note https://misskey.flowers/notes/abc123 unavailable: HTTP 400, "
-                + "CONTENT_RESTRICTED_BY_USER (Content restricted by user. Please sign in to view.)"), logs);
+                + "NO_SUCH_NOTE (No such note.)"), logs);
+    }
+
+    @Test
+    void signalsNotesRestrictedByUser() {
+        MisskeyClient client = client(new RecordingHttpClient(response(400, """
+                {"error":{"message":"Please sign in to view.","code":"CONTENT_RESTRICTED_BY_USER"}}
+                """)));
+
+        assertThrows(MisskeyRestrictedByUserException.class,
+                () -> client.getNote("https://misskey.flowers", "abc123"));
     }
 
     @Test

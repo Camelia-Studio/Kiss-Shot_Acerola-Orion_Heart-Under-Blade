@@ -19,6 +19,7 @@ import java.util.Optional;
 interface MisskeyGateway {
     /**
      * @throws MisskeyRestrictedByServerException si l'instance réserve cette note aux personnes connectées
+     * @throws MisskeyRestrictedByUserException si l'auteur réserve cette note aux personnes connectées
      */
     Optional<MisskeyNote> getNote(String baseUrl, String id);
 
@@ -34,11 +35,18 @@ class MisskeyRestrictedByServerException extends RuntimeException {
     }
 }
 
+class MisskeyRestrictedByUserException extends RuntimeException {
+    MisskeyRestrictedByUserException(String message) {
+        super(message);
+    }
+}
+
 public class MisskeyClient implements MisskeyGateway {
     private static final Logger logger = LoggerFactory.getLogger(MisskeyClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
     private static final int MAX_LOGGED_LENGTH = 200;
     private static final String RESTRICTED_BY_SERVER = "CONTENT_RESTRICTED_BY_SERVER";
+    private static final String RESTRICTED_BY_USER = "CONTENT_RESTRICTED_BY_USER";
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -146,8 +154,12 @@ public class MisskeyClient implements MisskeyGateway {
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                if (RESTRICTED_BY_SERVER.equals(misskeyError(response).path("code").asText())) {
+                String errorCode = misskeyError(response).path("code").asText();
+                if (RESTRICTED_BY_SERVER.equals(errorCode)) {
                     throw new MisskeyRestrictedByServerException(errorReason(response));
+                }
+                if (RESTRICTED_BY_USER.equals(errorCode)) {
+                    throw new MisskeyRestrictedByUserException(errorReason(response));
                 }
 
                 logger.warn(

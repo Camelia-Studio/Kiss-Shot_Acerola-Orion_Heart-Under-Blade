@@ -225,6 +225,24 @@ class MisskeySiteTest {
     }
 
     @Test
+    void explainsWhenAuthorRequiresSignInOnNoteOrItsOriginal() {
+        FakeMisskeyGateway direct = new FakeMisskeyGateway();
+        direct.restrictByUser("https://misskey.io");
+        FakeMisskeyGateway viaOriginal = new FakeMisskeyGateway();
+        viaOriginal.restrict("https://misskey.flowers", "https://misskey.io/notes/orig1");
+        viaOriginal.restrictByUser("https://misskey.io");
+        SaucyLinkEmbedConfig config = config(List.of("misskey.flowers", "misskey.io"));
+
+        for (SaucyProcessResponse response : List.of(
+                new MisskeySite(direct, config).process(match("https://misskey.io", "orig1")).join().orElseThrow(),
+                new MisskeySite(viaOriginal, config).process(match("https://misskey.flowers", "copy1")).join().orElseThrow()
+        )) {
+            assertEquals("Aperçu impossible : l'auteur demande d'être connecté pour voir cette note.", response.text());
+            assertTrue(response.embeds().isEmpty());
+        }
+    }
+
+    @Test
     void stopsWhenOriginalIsMissingOrRestrictedToo() {
         FakeMisskeyGateway withoutOriginal = new FakeMisskeyGateway();
         withoutOriginal.restrict("https://misskey.flowers", null);
@@ -303,7 +321,12 @@ class MisskeySiteTest {
         private boolean throwOnGet;
         private String restrictedBaseUrl;
         private String originalUrl;
+        private String userRestrictedBaseUrl;
         private final List<String> requested = new ArrayList<>();
+
+        private void restrictByUser(String baseUrl) {
+            this.userRestrictedBaseUrl = baseUrl;
+        }
 
         private void note(MisskeyNote note) {
             this.note = note;
@@ -331,6 +354,9 @@ class MisskeySiteTest {
             }
             if (baseUrl.equals(restrictedBaseUrl)) {
                 throw new MisskeyRestrictedByServerException("CONTENT_RESTRICTED_BY_SERVER");
+            }
+            if (baseUrl.equals(userRestrictedBaseUrl)) {
+                throw new MisskeyRestrictedByUserException("CONTENT_RESTRICTED_BY_USER");
             }
 
             return Optional.ofNullable(note);
