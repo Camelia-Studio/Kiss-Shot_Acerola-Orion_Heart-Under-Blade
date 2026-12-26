@@ -10,7 +10,9 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Label propre à gitea-runner-camelia : seul ce runner joint le registre sans Cloudflare, qui refuse les couches de
+    # plus de 100 Mo (413).
+    runs-on: dind
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
