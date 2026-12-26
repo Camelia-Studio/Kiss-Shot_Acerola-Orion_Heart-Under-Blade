@@ -1,7 +1,10 @@
 package org.camelia.studio.kiss.shot.acerola.services.saucy.sites;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyLinkCache;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URI;
@@ -17,7 +20,9 @@ interface MisskeyGateway {
 }
 
 public class MisskeyClient implements MisskeyGateway {
+    private static final Logger logger = LoggerFactory.getLogger(MisskeyClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+    private static final int MAX_LOGGED_LENGTH = 200;
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -41,13 +46,23 @@ public class MisskeyClient implements MisskeyGateway {
         boolean cacheHit = json != null;
         if (json == null) {
             json = fetchNoteJson(normalizedBaseUrl, id);
-            if (json == null || json.isBlank()) {
+            if (json == null) {
+                return Optional.empty();
+            }
+            if (json.isBlank()) {
+                logger.warn("Misskey note {}/notes/{} unavailable: empty response body", normalizedBaseUrl, id);
                 return Optional.empty();
             }
         }
 
         Optional<MisskeyNote> note = parseUsableNote(json);
         if (note.isEmpty()) {
+            logger.warn(
+                    "Misskey note {}/notes/{} unavailable: unexpected response body: {}",
+                    normalizedBaseUrl,
+                    id,
+                    excerpt(json)
+            );
             if (cacheHit) {
                 cache.put(cacheKey, null);
             }
@@ -85,16 +100,58 @@ public class MisskeyClient implements MisskeyGateway {
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                logger.warn(
+                        "Misskey note {}/notes/{} unavailable: HTTP {}, {}",
+                        baseUrl,
+                        id,
+                        response.statusCode(),
+                        errorReason(response)
+                );
                 return null;
             }
 
-            return response.body();
-        } catch (IllegalArgumentException | IOException ignored) {
+            return response.body() == null ? "" : response.body();
+        } catch (IllegalArgumentException | IOException exception) {
+            logger.warn(
+                    "Misskey note {}/notes/{} unavailable: request failed: {}",
+                    baseUrl,
+                    id,
+                    excerpt(exception.toString())
+            );
             return null;
         } catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
+            logger.warn("Misskey note {}/notes/{} unavailable: request interrupted", baseUrl, id);
             return null;
         }
+    }
+
+    /**
+     * Misskey décrit ses refus en JSON (ex. CONTENT_RESTRICTED_BY_USER). Sans ce JSON, la réponse vient
+     * d'un intermédiaire : l'en-tête cf-mitigated signale alors un blocage par Cloudflare.
+     */
+    private String errorReason(HttpResponse<String> response) {
+        String body = response.body() == null ? "" : response.body();
+        try {
+            JsonNode error = objectMapper.readTree(body).path("error");
+            if (error.hasNonNull("code")) {
+                return excerpt("%s (%s)".formatted(error.path("code").asText(), error.path("message").asText()));
+            }
+        } catch (IOException ignored) {
+            // Réponse non JSON : le début du corps est journalisé tel quel.
+        }
+
+        String cloudflare = response.headers().firstValue("cf-mitigated")
+                .map(value -> "blocked by Cloudflare (" + excerpt(value) + "), ")
+                .orElse("");
+        return cloudflare + "body: " + excerpt(body);
+    }
+
+    private static String excerpt(String value) {
+        String singleLine = value.replaceAll("[\\s\\p{Cntrl}]+", " ").trim();
+        return singleLine.length() <= MAX_LOGGED_LENGTH
+                ? singleLine
+                : singleLine.substring(0, MAX_LOGGED_LENGTH) + "...";
     }
 
     private static String normalizeBaseUrl(String baseUrl) {

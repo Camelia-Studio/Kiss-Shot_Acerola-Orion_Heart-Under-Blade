@@ -8,6 +8,8 @@ import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyLinkEmbedConfig;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyMatch;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyProcessResponse;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucySite;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -25,6 +27,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MisskeySite implements SaucySite {
+    private static final Logger logger = LoggerFactory.getLogger(MisskeySite.class);
     private static final String ID = "misskey";
     private static final int MISSKEY_GREEN = 0x85B300;
     private static final int MAX_DESCRIPTION_LENGTH = 4_096;
@@ -73,6 +76,7 @@ public class MisskeySite implements SaucySite {
             try {
                 return processSynchronously(match);
             } catch (RuntimeException exception) {
+                logger.warn("Failed to build Misskey preview for {}", match.url(), exception);
                 return Optional.empty();
             }
         });
@@ -98,6 +102,7 @@ public class MisskeySite implements SaucySite {
                 .flatMap(Optional::stream)
                 .toList();
         if (imageUrls.isEmpty()) {
+            logger.info("Ignoring Misskey note {}: no usable image among {} file(s)", match.url(), files.size());
             return Optional.empty();
         }
 
