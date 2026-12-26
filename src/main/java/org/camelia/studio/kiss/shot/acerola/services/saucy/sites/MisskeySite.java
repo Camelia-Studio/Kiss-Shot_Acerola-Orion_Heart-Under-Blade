@@ -8,6 +8,8 @@ import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyLinkEmbedConfig;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyMatch;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyProcessResponse;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucySite;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -25,17 +27,26 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MisskeySite implements SaucySite {
+    private static final Logger logger = LoggerFactory.getLogger(MisskeySite.class);
     private static final String ID = "misskey";
     private static final int MISSKEY_GREEN = 0x85B300;
     private static final int MAX_DESCRIPTION_LENGTH = 4_096;
     private static final String DESCRIPTION_TRUNCATION_SUFFIX = "...";
+    // Les chevrons empêchent Discord d'afficher lui-même un aperçu, qui pourrait être sensible.
+    private static final String INSTANCE_NOT_ALLOWED_MESSAGE =
+            "Aperçu impossible : cette note vient de `%s`, une instance qui n'est pas dans la liste autorisée.\n"
+                    + "Note d'origine : <%s>";
+    private static final String RESTRICTED_BY_USER_MESSAGE =
+            "Aperçu impossible : l'auteur demande d'être connecté pour voir cette note.";
 
     private final MisskeyGateway gateway;
+    private final List<String> allowedDomains;
     private final Pattern urlPattern;
 
     MisskeySite(MisskeyGateway gateway, SaucyLinkEmbedConfig config) {
         this.gateway = gateway;
-        this.urlPattern = urlPattern(config.misskeyDomains());
+        this.allowedDomains = normalizeDomains(config.misskeyDomains());
+        this.urlPattern = urlPattern(allowedDomains);
     }
 
     public MisskeySite(SaucyLinkEmbedConfig config, SaucyLinkCache<String> cache) {
@@ -72,7 +83,11 @@ public class MisskeySite implements SaucySite {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 return processSynchronously(match);
+            } catch (MisskeyRestrictedByUserException restricted) {
+                logger.info("Misskey note {} unavailable: {}", match.url(), restricted.getMessage());
+                return Optional.of(notice(RESTRICTED_BY_USER_MESSAGE));
             } catch (RuntimeException exception) {
+                logger.warn("Failed to build Misskey preview for {}", match.url(), exception);
                 return Optional.empty();
             }
         });
@@ -85,7 +100,45 @@ public class MisskeySite implements SaucySite {
             return Optional.empty();
         }
 
-        Optional<MisskeyNote> note = gateway.getNote(baseUrl, id);
+        Optional<MisskeyNote> note;
+        try {
+            note = gateway.getNote(baseUrl, id);
+        } catch (MisskeyRestrictedByServerException restricted) {
+            Optional<String> originalUrl = gateway.findOriginalUrl(baseUrl, id);
+            if (originalUrl.isEmpty()) {
+                logger.warn(
+                        "Misskey note {} unavailable: {}, no original note found",
+                        match.url(),
+                        restricted.getMessage()
+                );
+                return Optional.empty();
+            }
+
+            Optional<SaucyMatch> original = allowedNote(originalUrl.get());
+            if (original.isEmpty()) {
+                return originalNotAllowed(match, originalUrl.get());
+            }
+
+            logger.info(
+                    "Misskey note {} is restricted by its instance, using original {}",
+                    match.url(),
+                    original.get().url()
+            );
+
+            baseUrl = original.get().groups().get("baseUrl");
+            id = original.get().groups().get("id");
+            try {
+                note = gateway.getNote(baseUrl, id);
+            } catch (MisskeyRestrictedByServerException originalRestricted) {
+                logger.warn(
+                        "Misskey note {} unavailable: its original {} is restricted too: {}",
+                        match.url(),
+                        original.get().url(),
+                        originalRestricted.getMessage()
+                );
+                return Optional.empty();
+            }
+        }
         if (note.isEmpty()) {
             return Optional.empty();
         }
@@ -98,6 +151,7 @@ public class MisskeySite implements SaucySite {
                 .flatMap(Optional::stream)
                 .toList();
         if (imageUrls.isEmpty()) {
+            logger.info("Ignoring Misskey note {}: no usable image among {} file(s)", match.url(), files.size());
             return Optional.empty();
         }
 
@@ -107,6 +161,39 @@ public class MisskeySite implements SaucySite {
                 List.of(),
                 sensitive
         ));
+    }
+
+    /**
+     * Certaines instances réservent aux personnes connectées les notes venues d'autres serveurs. L'originale
+     * est alors lue sur son instance, à condition que celle-ci soit configurée.
+     */
+    private Optional<SaucyMatch> allowedNote(String originalUrl) {
+        return match(originalUrl, 1).stream()
+                .filter(original -> originalUrl.startsWith(original.url()))
+                .findFirst();
+    }
+
+    /**
+     * Réponse sans aperçu : sans explication dans le salon, la personne croirait à une panne du bot.
+     */
+    private static SaucyProcessResponse notice(String text) {
+        return new SaucyProcessResponse(text, List.of(), List.of(), false);
+    }
+
+    private Optional<SaucyProcessResponse> originalNotAllowed(SaucyMatch match, String originalUrl) {
+        String instance = normalizeDomain(originalUrl);
+        if (allowedDomains.contains(instance)) {
+            logger.warn("Misskey note {} unavailable: its original {} is not a note URL", match.url(), originalUrl);
+            return Optional.empty();
+        }
+
+        logger.warn(
+                "Misskey note {} unavailable: instance {} is not in SAUCY_MISSKEY_DOMAINS, original {} not read",
+                match.url(),
+                instance,
+                originalUrl
+        );
+        return Optional.of(notice(INSTANCE_NOT_ALLOWED_MESSAGE.formatted(instance, originalUrl)));
     }
 
     private static List<MessageEmbed> embeds(
@@ -234,21 +321,23 @@ public class MisskeySite implements SaucySite {
         }
     }
 
-    private static Pattern urlPattern(List<String> domains) {
+    private static List<String> normalizeDomains(List<String> domains) {
         List<String> configuredDomains = domains == null ? List.of() : domains;
-        List<String> normalizedDomains = configuredDomains.stream()
+        return configuredDomains.stream()
                 .map(MisskeySite::normalizeDomain)
                 .filter(domain -> !domain.isBlank())
                 .distinct()
-                .map(Pattern::quote)
                 .toList();
+    }
 
+    private static Pattern urlPattern(List<String> normalizedDomains) {
         if (normalizedDomains.isEmpty()) {
             return Pattern.compile("a^");
         }
 
+        List<String> quotedDomains = normalizedDomains.stream().map(Pattern::quote).toList();
         return Pattern.compile(
-                "(?i:(?<scheme>https?)://(?:www\\.)?(?<domain>" + String.join("|", normalizedDomains) + "))/notes/" +
+                "(?i:(?<scheme>https?)://(?:www\\.)?(?<domain>" + String.join("|", quotedDomains) + "))/notes/" +
                         "(?<id>[0-9a-z]+)(?=$|[\\s<>)\\].,!?:;]|\\?)"
         );
     }

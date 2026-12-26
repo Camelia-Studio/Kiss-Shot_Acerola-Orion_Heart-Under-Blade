@@ -26,6 +26,7 @@ class SaucyLinkEmbedConfigTest {
         assertEquals("misskey.io", config.misskeyDomains().get(0));
         assertEquals("misskey.design", config.misskeyDomains().get(1));
         assertEquals("oekakiskey.com", config.misskeyDomains().get(2));
+        assertEquals("misskey.flowers", config.misskeyDomains().get(3));
     }
 
     @Test

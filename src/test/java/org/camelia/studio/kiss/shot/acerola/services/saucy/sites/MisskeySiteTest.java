@@ -1,13 +1,18 @@
 package org.camelia.studio.kiss.shot.acerola.services.saucy.sites;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyLinkEmbedConfig;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyMatch;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyProcessResponse;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +49,17 @@ class MisskeySiteTest {
         assertEquals("https://misskey.design", allMatches.get(1).groups().get("baseUrl"));
         assertEquals("999aaa", allMatches.get(2).groups().get("id"));
         assertEquals("https://oekakiskey.com", allMatches.get(2).groups().get("baseUrl"));
+    }
+
+    @Test
+    void matchesMisskeyFlowersWithDefaultConfiguration() {
+        MisskeySite site = new MisskeySite(new FakeMisskeyGateway(), SaucyLinkEmbedConfig.from(Map.of()));
+
+        List<SaucyMatch> matches = site.match("https://misskey.flowers/notes/afnodhvg6wnm0fm9", 10);
+
+        assertEquals(1, matches.size());
+        assertEquals("https://misskey.flowers", matches.getFirst().groups().get("baseUrl"));
+        assertEquals("afnodhvg6wnm0fm9", matches.getFirst().groups().get("id"));
     }
 
     @Test
@@ -164,6 +180,98 @@ class MisskeySiteTest {
         assertTrue(throwingResponse.isEmpty());
     }
 
+    @Test
+    void usesOriginalNoteWhenRestrictedByServerAndOriginIsAllowed() {
+        FakeMisskeyGateway gateway = new FakeMisskeyGateway();
+        gateway.note(note("orig1", "Originale", List.of(
+                file("1", "image/png", true, "https://cdn.example/image.png", "")
+        )));
+        gateway.restrict("https://misskey.flowers", "https://misskey.io/notes/orig1");
+        MisskeySite site = new MisskeySite(gateway, config(List.of("misskey.flowers", "misskey.io")));
+
+        SaucyProcessResponse response = site.process(match("https://misskey.flowers", "copy1")).join().orElseThrow();
+
+        assertEquals(List.of("https://misskey.flowers/copy1", "https://misskey.io/orig1"), gateway.requested);
+        assertEquals("https://misskey.io/notes/orig1", response.embeds().getFirst().getUrl());
+        assertTrue(response.sensitive());
+    }
+
+    @Test
+    void reportsInstanceMissingFromAllowedDomainsWithoutContactingIt() {
+        for (String original : List.of(
+                "https://other.example/notes/orig1",
+                "https://other.example/?next=https://misskey.io/notes/orig1",
+                "https://misskey.io.other.example/notes/orig1"
+        )) {
+            FakeMisskeyGateway gateway = new FakeMisskeyGateway();
+            gateway.restrict("https://misskey.flowers", original);
+            MisskeySite site = new MisskeySite(gateway, config(List.of("misskey.flowers", "misskey.io")));
+
+            List<SaucyProcessResponse> responses = new ArrayList<>();
+            List<String> logs = logsDuring(() -> responses.add(
+                    site.process(match("https://misskey.flowers", "copy1")).join().orElseThrow()));
+
+            assertEquals(List.of("https://misskey.flowers/copy1"), gateway.requested);
+            String instance = java.net.URI.create(original).getHost();
+            SaucyProcessResponse response = responses.getFirst();
+            assertEquals("Aperçu impossible : cette note vient de `" + instance
+                    + "`, une instance qui n'est pas dans la liste autorisée.\n"
+                    + "Note d'origine : <" + original + ">", response.text());
+            assertTrue(response.embeds().isEmpty());
+            assertFalse(response.sensitive());
+            assertEquals(1, logs.size());
+            assertTrue(logs.getFirst().contains("instance " + instance + " is not in SAUCY_MISSKEY_DOMAINS"));
+        }
+    }
+
+    @Test
+    void explainsWhenAuthorRequiresSignInOnNoteOrItsOriginal() {
+        FakeMisskeyGateway direct = new FakeMisskeyGateway();
+        direct.restrictByUser("https://misskey.io");
+        FakeMisskeyGateway viaOriginal = new FakeMisskeyGateway();
+        viaOriginal.restrict("https://misskey.flowers", "https://misskey.io/notes/orig1");
+        viaOriginal.restrictByUser("https://misskey.io");
+        SaucyLinkEmbedConfig config = config(List.of("misskey.flowers", "misskey.io"));
+
+        for (SaucyProcessResponse response : List.of(
+                new MisskeySite(direct, config).process(match("https://misskey.io", "orig1")).join().orElseThrow(),
+                new MisskeySite(viaOriginal, config).process(match("https://misskey.flowers", "copy1")).join().orElseThrow()
+        )) {
+            assertEquals("Aperçu impossible : l'auteur demande d'être connecté pour voir cette note.", response.text());
+            assertTrue(response.embeds().isEmpty());
+        }
+    }
+
+    @Test
+    void stopsWhenOriginalIsMissingOrRestrictedToo() {
+        FakeMisskeyGateway withoutOriginal = new FakeMisskeyGateway();
+        withoutOriginal.restrict("https://misskey.flowers", null);
+        FakeMisskeyGateway loop = new FakeMisskeyGateway();
+        loop.restrict("https://misskey.flowers", "https://misskey.flowers/notes/copy1");
+        SaucyLinkEmbedConfig config = config(List.of("misskey.flowers"));
+
+        assertTrue(new MisskeySite(withoutOriginal, config)
+                .process(match("https://misskey.flowers", "copy1")).join().isEmpty());
+        assertTrue(new MisskeySite(loop, config)
+                .process(match("https://misskey.flowers", "copy1")).join().isEmpty());
+        assertEquals(1, withoutOriginal.requested.size());
+        assertEquals(2, loop.requested.size());
+    }
+
+    private static List<String> logsDuring(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(MisskeySite.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        return appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
     private static SaucyMatch match(String baseUrl, String id) {
         return new SaucyMatch("misskey", baseUrl + "/notes/" + id, Map.of(
                 "baseUrl", baseUrl,
@@ -211,6 +319,14 @@ class MisskeySiteTest {
     private static final class FakeMisskeyGateway implements MisskeyGateway {
         private MisskeyNote note;
         private boolean throwOnGet;
+        private String restrictedBaseUrl;
+        private String originalUrl;
+        private String userRestrictedBaseUrl;
+        private final List<String> requested = new ArrayList<>();
+
+        private void restrictByUser(String baseUrl) {
+            this.userRestrictedBaseUrl = baseUrl;
+        }
 
         private void note(MisskeyNote note) {
             this.note = note;
@@ -220,10 +336,27 @@ class MisskeySiteTest {
             throwOnGet = true;
         }
 
+        private void restrict(String baseUrl, String originalUrl) {
+            this.restrictedBaseUrl = baseUrl;
+            this.originalUrl = originalUrl;
+        }
+
+        @Override
+        public Optional<String> findOriginalUrl(String baseUrl, String id) {
+            return Optional.ofNullable(originalUrl);
+        }
+
         @Override
         public Optional<MisskeyNote> getNote(String baseUrl, String id) {
+            requested.add(baseUrl + "/" + id);
             if (throwOnGet) {
                 throw new IllegalStateException("boom");
+            }
+            if (baseUrl.equals(restrictedBaseUrl)) {
+                throw new MisskeyRestrictedByServerException("CONTENT_RESTRICTED_BY_SERVER");
+            }
+            if (baseUrl.equals(userRestrictedBaseUrl)) {
+                throw new MisskeyRestrictedByUserException("CONTENT_RESTRICTED_BY_USER");
             }
 
             return Optional.ofNullable(note);

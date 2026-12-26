@@ -37,7 +37,8 @@ public record SaucyLinkEmbedConfig(
     private static final List<String> DEFAULT_MISSKEY_DOMAINS = List.of(
             "misskey.io",
             "misskey.design",
-            "oekakiskey.com"
+            "oekakiskey.com",
+            "misskey.flowers"
     );
 
     public static SaucyLinkEmbedConfig fromEnvironment() {

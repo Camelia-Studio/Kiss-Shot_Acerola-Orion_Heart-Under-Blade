@@ -1,8 +1,12 @@
 package org.camelia.studio.kiss.shot.acerola.services.saucy.sites;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyLinkCache;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
@@ -30,6 +34,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MisskeyClientTest {
@@ -93,6 +98,87 @@ class MisskeyClientTest {
         assertEquals(3, httpClient.requestCount());
     }
 
+    @Test
+    void logsMisskeyErrorCodeWhenNoteIsRefused() {
+        List<String> logs = logsWhenFetching(response(400, """
+                {"error":{"message":"No such note.","code":"NO_SUCH_NOTE","kind":"client"}}
+                """));
+
+        assertEquals(List.of("Misskey note https://misskey.flowers/notes/abc123 unavailable: HTTP 400, "
+                + "NO_SUCH_NOTE (No such note.)"), logs);
+    }
+
+    @Test
+    void signalsNotesRestrictedByUser() {
+        MisskeyClient client = client(new RecordingHttpClient(response(400, """
+                {"error":{"message":"Please sign in to view.","code":"CONTENT_RESTRICTED_BY_USER"}}
+                """)));
+
+        assertThrows(MisskeyRestrictedByUserException.class,
+                () -> client.getNote("https://misskey.flowers", "abc123"));
+    }
+
+    @Test
+    void logsCloudflareBlockWithSingleLineTruncatedBody() {
+        List<String> logs = logsWhenFetching(new FakeHttpResponse<>(
+                403,
+                "<html>\n<title>Just a moment...</title>\n" + "x".repeat(5_000),
+                HttpHeaders.of(Map.of("cf-mitigated", List.of("challenge")), (name, value) -> true)
+        ));
+
+        assertEquals(1, logs.size());
+        assertTrue(logs.getFirst().contains("HTTP 403, blocked by Cloudflare (challenge), body: <html> <title>"));
+        assertTrue(logs.getFirst().length() < 400);
+    }
+
+    @Test
+    void logsEmptyAndUnexpectedBodies() {
+        assertTrue(logsWhenFetching(response(200, " ")).getFirst().endsWith("empty response body"));
+        assertTrue(logsWhenFetching(response(200, "<html>maintenance</html>")).getFirst()
+                .endsWith("unexpected response body: <html>maintenance</html>"));
+    }
+
+    @Test
+    void signalsNotesRestrictedByServer() {
+        MisskeyClient client = client(new RecordingHttpClient(response(400, """
+                {"error":{"message":"Please sign in to view.","code":"CONTENT_RESTRICTED_BY_SERVER"}}
+                """)));
+
+        assertThrows(MisskeyRestrictedByServerException.class,
+                () -> client.getNote("https://misskey.flowers", "abc123"));
+    }
+
+    @Test
+    void findsOriginalUrlFromRedirectOnly() {
+        RecordingHttpClient httpClient = new RecordingHttpClient(
+                new FakeHttpResponse<>(302, "", HttpHeaders.of(
+                        Map.of("Location", List.of("https://misskey.io/notes/orig1")), (name, value) -> true)),
+                response(200, "{}")
+        );
+        MisskeyClient client = client(httpClient);
+
+        assertEquals(Optional.of("https://misskey.io/notes/orig1"),
+                client.findOriginalUrl("https://misskey.flowers", "abc123"));
+        assertTrue(client.findOriginalUrl("https://misskey.flowers", "abc123").isEmpty());
+        HttpRequest request = httpClient.requests().getFirst();
+        assertEquals(URI.create("https://misskey.flowers/notes/abc123"), request.uri());
+        assertEquals(Optional.of("application/activity+json"), request.headers().firstValue("Accept"));
+    }
+
+    private static List<String> logsWhenFetching(HttpResponse<String> response) {
+        Logger logger = (Logger) LoggerFactory.getLogger(MisskeyClient.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertTrue(client(new RecordingHttpClient(response)).getNote("https://misskey.flowers", "abc123").isEmpty());
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        return appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
     private static MisskeyClient client(HttpClient httpClient) {
         return new MisskeyClient(
                 httpClient,
@@ -102,7 +188,7 @@ class MisskeyClientTest {
     }
 
     private static HttpResponse<String> response(int statusCode, String body) {
-        return new FakeHttpResponse<>(statusCode, body);
+        return new FakeHttpResponse<>(statusCode, body, HttpHeaders.of(Map.of(), (name, value) -> true));
     }
 
     private static String noteJson(String id, String text) {
@@ -275,7 +361,7 @@ class MisskeyClientTest {
         }
     }
 
-    private record FakeHttpResponse<T>(int statusCode, T body) implements HttpResponse<T> {
+    private record FakeHttpResponse<T>(int statusCode, T body, HttpHeaders headers) implements HttpResponse<T> {
         @Override
         public HttpRequest request() {
             return null;
@@ -284,11 +370,6 @@ class MisskeyClientTest {
         @Override
         public Optional<HttpResponse<T>> previousResponse() {
             return Optional.empty();
-        }
-
-        @Override
-        public HttpHeaders headers() {
-            return HttpHeaders.of(Map.of(), (name, value) -> true);
         }
 
         @Override
