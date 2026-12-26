@@ -47,6 +47,17 @@ class MisskeySiteTest {
     }
 
     @Test
+    void matchesMisskeyFlowersWithDefaultConfiguration() {
+        MisskeySite site = new MisskeySite(new FakeMisskeyGateway(), SaucyLinkEmbedConfig.from(Map.of()));
+
+        List<SaucyMatch> matches = site.match("https://misskey.flowers/notes/afnodhvg6wnm0fm9", 10);
+
+        assertEquals(1, matches.size());
+        assertEquals("https://misskey.flowers", matches.getFirst().groups().get("baseUrl"));
+        assertEquals("afnodhvg6wnm0fm9", matches.getFirst().groups().get("id"));
+    }
+
+    @Test
     void ignoresUnknownDomainsAndInvalidNoteIds() {
         MisskeySite site = new MisskeySite(new FakeMisskeyGateway(), config(List.of("misskey.io")));
         String content = """
