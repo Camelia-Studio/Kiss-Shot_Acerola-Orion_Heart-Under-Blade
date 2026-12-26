@@ -2,19 +2,10 @@ name: Build
 
 on:
   push:
+    branches: ['**']
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    container:
-      image: gradle:9.4.1-jdk25
-      options: --user root
-    steps:
-      - name: Install checkout runtime
-        run: apt-get update && apt-get install -y --no-install-recommends nodejs
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Test and build
-        run: gradle --no-daemon test shadowJar
+  quality:
+    uses: camelia-studio/ci-common/.gitea/workflows/gradle-quality.yml@v1.4.0
+    with:
+      gradle_image: gradle:9.4.1-jdk25
