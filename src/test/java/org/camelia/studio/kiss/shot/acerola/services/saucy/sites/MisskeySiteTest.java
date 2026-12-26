@@ -207,11 +207,18 @@ class MisskeySiteTest {
             gateway.restrict("https://misskey.flowers", original);
             MisskeySite site = new MisskeySite(gateway, config(List.of("misskey.flowers", "misskey.io")));
 
-            List<String> logs = logsDuring(() ->
-                    assertTrue(site.process(match("https://misskey.flowers", "copy1")).join().isEmpty()));
+            List<SaucyProcessResponse> responses = new ArrayList<>();
+            List<String> logs = logsDuring(() -> responses.add(
+                    site.process(match("https://misskey.flowers", "copy1")).join().orElseThrow()));
 
             assertEquals(List.of("https://misskey.flowers/copy1"), gateway.requested);
             String instance = java.net.URI.create(original).getHost();
+            SaucyProcessResponse response = responses.getFirst();
+            assertEquals("Aperçu impossible : cette note vient de `" + instance
+                    + "`, une instance qui n'est pas dans la liste autorisée.\n"
+                    + "Note d'origine : <" + original + ">", response.text());
+            assertTrue(response.embeds().isEmpty());
+            assertFalse(response.sensitive());
             assertEquals(1, logs.size());
             assertTrue(logs.getFirst().contains("instance " + instance + " is not in SAUCY_MISSKEY_DOMAINS"));
         }

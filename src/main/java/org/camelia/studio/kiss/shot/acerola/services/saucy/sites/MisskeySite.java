@@ -32,6 +32,10 @@ public class MisskeySite implements SaucySite {
     private static final int MISSKEY_GREEN = 0x85B300;
     private static final int MAX_DESCRIPTION_LENGTH = 4_096;
     private static final String DESCRIPTION_TRUNCATION_SUFFIX = "...";
+    // Les chevrons empêchent Discord d'afficher lui-même un aperçu, qui pourrait être sensible.
+    private static final String INSTANCE_NOT_ALLOWED_MESSAGE =
+            "Aperçu impossible : cette note vient de `%s`, une instance qui n'est pas dans la liste autorisée.\n"
+                    + "Note d'origine : <%s>";
 
     private final MisskeyGateway gateway;
     private final List<String> allowedDomains;
@@ -95,10 +99,26 @@ public class MisskeySite implements SaucySite {
         try {
             note = gateway.getNote(baseUrl, id);
         } catch (MisskeyRestrictedByServerException restricted) {
-            Optional<SaucyMatch> original = findAllowedOriginal(match, baseUrl, id, restricted.getMessage());
-            if (original.isEmpty()) {
+            Optional<String> originalUrl = gateway.findOriginalUrl(baseUrl, id);
+            if (originalUrl.isEmpty()) {
+                logger.warn(
+                        "Misskey note {} unavailable: {}, no original note found",
+                        match.url(),
+                        restricted.getMessage()
+                );
                 return Optional.empty();
             }
+
+            Optional<SaucyMatch> original = allowedNote(originalUrl.get());
+            if (original.isEmpty()) {
+                return originalNotAllowed(match, originalUrl.get());
+            }
+
+            logger.info(
+                    "Misskey note {} is restricted by its instance, using original {}",
+                    match.url(),
+                    original.get().url()
+            );
 
             baseUrl = original.get().groups().get("baseUrl");
             id = original.get().groups().get("id");
@@ -142,32 +162,34 @@ public class MisskeySite implements SaucySite {
      * Certaines instances réservent aux personnes connectées les notes venues d'autres serveurs. L'originale
      * est alors lue sur son instance, à condition que celle-ci soit configurée.
      */
-    private Optional<SaucyMatch> findAllowedOriginal(SaucyMatch match, String baseUrl, String id, String reason) {
-        Optional<String> originalUrl = gateway.findOriginalUrl(baseUrl, id);
-        if (originalUrl.isEmpty()) {
-            logger.warn("Misskey note {} unavailable: {}, no original note found", match.url(), reason);
+    private Optional<SaucyMatch> allowedNote(String originalUrl) {
+        return match(originalUrl, 1).stream()
+                .filter(original -> originalUrl.startsWith(original.url()))
+                .findFirst();
+    }
+
+    /**
+     * Répond dans le salon : sans explication, la personne croirait à une panne du bot.
+     */
+    private Optional<SaucyProcessResponse> originalNotAllowed(SaucyMatch match, String originalUrl) {
+        String instance = normalizeDomain(originalUrl);
+        if (allowedDomains.contains(instance)) {
+            logger.warn("Misskey note {} unavailable: its original {} is not a note URL", match.url(), originalUrl);
             return Optional.empty();
         }
 
-        String url = originalUrl.get();
-        List<SaucyMatch> originals = match(url, 1);
-        if (!originals.isEmpty() && url.startsWith(originals.getFirst().url())) {
-            logger.info("Misskey note {} is restricted by its instance, using original {}", match.url(), url);
-            return Optional.of(originals.getFirst());
-        }
-
-        String instance = normalizeDomain(url);
-        if (allowedDomains.contains(instance)) {
-            logger.warn("Misskey note {} unavailable: its original {} is not a note URL", match.url(), url);
-        } else {
-            logger.warn(
-                    "Misskey note {} unavailable: instance {} is not in SAUCY_MISSKEY_DOMAINS, original {} not read",
-                    match.url(),
-                    instance,
-                    url
-            );
-        }
-        return Optional.empty();
+        logger.warn(
+                "Misskey note {} unavailable: instance {} is not in SAUCY_MISSKEY_DOMAINS, original {} not read",
+                match.url(),
+                instance,
+                originalUrl
+        );
+        return Optional.of(new SaucyProcessResponse(
+                INSTANCE_NOT_ALLOWED_MESSAGE.formatted(instance, originalUrl),
+                List.of(),
+                List.of(),
+                false
+        ));
     }
 
     private static List<MessageEmbed> embeds(
