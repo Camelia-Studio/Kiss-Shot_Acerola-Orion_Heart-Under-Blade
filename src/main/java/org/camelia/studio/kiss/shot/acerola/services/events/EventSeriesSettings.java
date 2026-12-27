@@ -43,7 +43,8 @@ public record EventSeriesSettings(
                 required(values, ModuleSetting.EVENT_SERIES_PART_LABEL),
                 required(values, ModuleSetting.EVENT_SERIES_KEYWORD),
                 required(values, ModuleSetting.EVENT_SERIES_LOCATION),
-                required(values, ModuleSetting.EVENT_SERIES_ANNOUNCEMENT_MESSAGE),
+                // Absent tant que le site n'est pas à jour : l'annonce garde alors la seule mention.
+                values.getOrDefault(ModuleSetting.EVENT_SERIES_ANNOUNCEMENT_MESSAGE, ""),
                 single(configuration.channels(ModuleResourcePurpose.VENUE)),
                 single(configuration.channels(ModuleResourcePurpose.ANNOUNCEMENT)),
                 single(configuration.roles(ModuleResourcePurpose.TARGET)));
