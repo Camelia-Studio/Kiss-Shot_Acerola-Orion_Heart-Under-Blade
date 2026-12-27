@@ -11,6 +11,7 @@ import org.camelia.studio.kiss.shot.acerola.models.ModuleStatus;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
 import org.camelia.studio.kiss.shot.acerola.models.SanctionAction;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
+import org.camelia.studio.kiss.shot.acerola.services.events.EventSeriesSettings;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.ModerationSettings;
 
 import java.util.ArrayList;
@@ -267,6 +268,21 @@ public final class ConfigDashboard {
                 embed.addField("Suppression du message", yesNo(settings.deleteMessage()), false);
             }
             hasSettings = true;
+        } else if (configuration.module() == ModuleType.EVENT_SERIES) {
+            EventSeriesSettings settings = EventSeriesSettings.from(configuration);
+            embed.addField(
+                    "Séances",
+                    "Tous les " + settings.intervalDays() + " jour(s) à " + settings.startTime()
+                            + " (" + settings.timezone() + ") · " + settings.duration().toMinutes() + " min",
+                    false);
+            if (!settings.location().isBlank()) {
+                embed.addField("Lieu", settings.location(), false);
+            }
+            if (!settings.keyword().isBlank()) {
+                embed.addField("Mot-clé", settings.keyword(), false);
+            }
+            embed.addField("Modifier ces réglages", "Depuis le backoffice.", false);
+            hasSettings = true;
         }
 
         if (!hasSettings) {
@@ -305,6 +321,8 @@ public final class ConfigDashboard {
             case PROTECTED -> "Rôles protégés";
             case EXCLUDED -> "Rôles exclus";
             case LOG -> "Rôles de logs";
+            case VENUE -> "Rôles du lieu";
+            case ANNOUNCEMENT -> "Rôles d'annonce";
         };
     }
 
@@ -315,6 +333,8 @@ public final class ConfigDashboard {
             case PROTECTED -> "Salons protégés";
             case EXCLUDED -> "Salons exclus";
             case LOG -> "Salon de logs";
+            case VENUE -> "Salon des séances";
+            case ANNOUNCEMENT -> "Salon d'annonce";
         };
     }
 

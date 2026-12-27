@@ -42,6 +42,7 @@ public record ModulePermissions(List<Permission> required, List<Permission> byAc
             case INTEGRATION_REMOVAL -> requiring(Permission.VIEW_CHANNEL, Permission.MESSAGE_MANAGE);
             case ANTI_RAID, AUTO_SANCTION_CHANNEL, AUTO_SANCTION_ROLE -> new ModulePermissions(LOGS, SANCTIONS);
             case MEMBER_AUDIT -> new ModulePermissions(LOGS, List.of());
+            case EVENT_SERIES -> requiring(Permission.CREATE_SCHEDULED_EVENTS);
         };
     }
 

@@ -11,5 +11,6 @@ public enum ModuleType {
     ANTI_RAID,
     AUTO_SANCTION_CHANNEL,
     AUTO_SANCTION_ROLE,
-    MEMBER_AUDIT
+    MEMBER_AUDIT,
+    EVENT_SERIES
 }

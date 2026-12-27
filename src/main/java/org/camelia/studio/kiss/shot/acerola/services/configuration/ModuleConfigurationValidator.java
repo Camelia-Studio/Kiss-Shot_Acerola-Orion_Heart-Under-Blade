@@ -4,11 +4,13 @@ import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
 import org.camelia.studio.kiss.shot.acerola.models.SanctionAction;
+import org.camelia.studio.kiss.shot.acerola.services.events.EventSeriesSettings;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.ModerationSettings;
 
 import java.util.Arrays;
@@ -61,6 +63,7 @@ public class ModuleConfigurationValidator {
                 case AUTO_SANCTION_CHANNEL -> validateAutomaticSanction(guild, self, configuration, true, false);
                 case AUTO_SANCTION_ROLE -> validateAutomaticSanction(guild, self, configuration, false, true);
                 case MEMBER_AUDIT -> validateMemberAudit(guild, configuration);
+                case EVENT_SERIES -> validateEventSeries(guild, self, configuration);
             };
         } catch (IllegalArgumentException exception) {
             return ModuleValidationResult.invalid(exception.getMessage());
@@ -71,14 +74,17 @@ public class ModuleConfigurationValidator {
         if (channelId == null || channelId.isBlank()) {
             return ModuleValidationResult.success();
         }
+        return validatePublicationChannel(guild, channelId, "de logs");
+    }
 
+    private ModuleValidationResult validatePublicationChannel(Guild guild, String channelId, String usage) {
         GuildMessageChannel channel = logChannels.apply(guild, channelId).orElse(null);
         if (channel == null) {
-            return ModuleValidationResult.invalid("Le salon de logs n'existe plus");
+            return ModuleValidationResult.invalid("Le salon " + usage + " n'existe plus");
         }
         // Un fil archivé reste valable : Discord le rouvre quand le bot y publie.
         if (channel instanceof ThreadChannel thread && thread.isLocked()) {
-            return ModuleValidationResult.invalid("Le fil de logs est verrouillé");
+            return ModuleValidationResult.invalid("Le fil " + usage + " est verrouillé");
         }
         if (!hasMessageChannelPermissions(
                 guild.getSelfMember(),
@@ -86,9 +92,43 @@ public class ModuleConfigurationValidator {
                 Permission.VIEW_CHANNEL,
                 Permission.MESSAGE_SEND,
                 Permission.MESSAGE_EMBED_LINKS)) {
-            return ModuleValidationResult.invalid("Permissions insuffisantes dans le salon de logs");
+            return ModuleValidationResult.invalid("Permissions insuffisantes dans le salon " + usage);
         }
         return ModuleValidationResult.success();
+    }
+
+    private ModuleValidationResult validateEventSeries(
+            Guild guild,
+            Member self,
+            ModuleConfiguration configuration
+    ) {
+        EventSeriesSettings settings = EventSeriesSettings.from(configuration);
+        if (!self.hasPermission(Permission.CREATE_SCHEDULED_EVENTS)) {
+            return ModuleValidationResult.invalid("Le bot n'a pas la permission « Créer des événements »");
+        }
+
+        if (settings.venueChannelId().isPresent()) {
+            GuildChannel venue = guild.getGuildChannelById(settings.venueChannelId().get());
+            if (venue == null) {
+                return ModuleValidationResult.invalid("Le salon des séances n'existe plus");
+            }
+            if (!venue.getType().isAudio()) {
+                return ModuleValidationResult.invalid("Le salon des séances doit être vocal ou de conférence");
+            }
+            if (!self.hasPermission(venue, EventSeriesSettings.venuePermissions(venue.getType()))) {
+                return ModuleValidationResult.invalid(venue.getType() == ChannelType.STAGE
+                        ? "Le bot doit être modérateur de la conférence des séances (gérer le salon, "
+                                + "rendre muet et déplacer des membres)"
+                        : "Permissions insuffisantes dans le salon des séances");
+            }
+        }
+
+        if (settings.mentionedRoleId().isPresent() && guild.getRoleById(settings.mentionedRoleId().get()) == null) {
+            return ModuleValidationResult.invalid("Le rôle à mentionner n'existe plus");
+        }
+        return settings.announcementChannelId().isPresent()
+                ? validatePublicationChannel(guild, settings.announcementChannelId().get(), "d'annonce")
+                : ModuleValidationResult.success();
     }
 
     private ModuleValidationResult validateAutoRole(
