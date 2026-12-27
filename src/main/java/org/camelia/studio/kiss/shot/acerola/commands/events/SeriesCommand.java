@@ -25,6 +25,7 @@ import org.camelia.studio.kiss.shot.acerola.services.events.EventVenue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -37,6 +38,7 @@ import java.util.Set;
 public class SeriesCommand implements ISlashCommand {
     private static final Logger logger = LoggerFactory.getLogger(SeriesCommand.class);
     private static final int MAX_INTERVAL_DAYS = 365;
+    private static final int MAX_DURATION_MINUTES = 24 * 60;
     private static final int MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
     @Override
@@ -62,6 +64,8 @@ public class SeriesCommand implements ISlashCommand {
                 new OptionData(OptionType.STRING, "heure", "L'heure des séances, ex. : 21:30 (sinon celle du serveur)", false),
                 new OptionData(OptionType.INTEGER, "intervalle", "Le nombre de jours entre deux séances (sinon celui du serveur)", false)
                         .setRequiredRange(1, MAX_INTERVAL_DAYS),
+                new OptionData(OptionType.INTEGER, "duree", "La durée d'une séance en minutes (sinon celle du serveur)", false)
+                        .setRequiredRange(1, MAX_DURATION_MINUTES),
                 new OptionData(OptionType.CHANNEL, "salon", "Le salon vocal ou de conférence des séances (sinon le lieu du serveur)", false)
                         .setChannelTypes(ChannelType.VOICE, ChannelType.STAGE),
                 new OptionData(OptionType.STRING, "lieu", "Un lieu en texte libre, à la place d'un salon", false)
@@ -137,7 +141,8 @@ public class SeriesCommand implements ISlashCommand {
                         time == null ? settings.startTime() : EventSeriesPlanner.parseTime(time.getAsString()),
                         settings.timezone(),
                         event.getOption("intervalle", settings.intervalDays(), OptionMapping::getAsInt),
-                        settings.duration(),
+                        event.getOption(
+                                "duree", settings.duration(), option -> Duration.ofMinutes(option.getAsLong())),
                         settings.partLabel(),
                         event.getOption("description", "", OptionMapping::getAsString),
                         settings.keyword()),

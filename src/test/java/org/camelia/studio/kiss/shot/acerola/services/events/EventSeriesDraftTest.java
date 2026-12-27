@@ -104,6 +104,20 @@ class EventSeriesDraftTest {
     }
 
     @Test
+    void thePreviewShowsTheDurationOfTheSeriesRatherThanTheServerOne() {
+        EventSeriesDraft draft = new EventSeriesDraft(
+                "guild",
+                "author",
+                "Titre",
+                List.of(new EventSeriesPlanner.Session("nom", "Ép. 01", "", now, now.plus(Duration.ofMinutes(90)))),
+                new EventVenue(Optional.empty(), "Chez nous"),
+                Optional.empty());
+
+        assertTrue(EventSeriesMessages.preview(draft, settings(Set.of(), "")).getFields().stream()
+                .anyMatch(field -> "Durée".equals(field.getName()) && "90 min".equals(field.getValue())));
+    }
+
+    @Test
     void theCommandIsAcceptedByDiscordRulesAndReserved() {
         SeriesCommand command = new SeriesCommand();
 

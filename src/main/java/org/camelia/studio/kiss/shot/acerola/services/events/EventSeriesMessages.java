@@ -7,6 +7,7 @@ import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.utils.TimeFormat;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -31,7 +32,7 @@ public final class EventSeriesMessages {
                         .map(session -> line("**" + session.parts() + "**", session))
                         .collect(Collectors.joining("\n")))
                 .addField("Lieu", draft.venue().display(), true)
-                .addField("Durée", settings.duration().toMinutes() + " min", true)
+                .addField("Durée", Duration.between(first.start(), first.end()).toMinutes() + " min", true)
                 .addField("Annonce", announcement(settings), true)
                 .setFooter("Rien n'est créé avant votre confirmation. Cet aperçu expire dans "
                         + EventSeriesDrafts.LIFETIME.toMinutes() + " minutes.");
