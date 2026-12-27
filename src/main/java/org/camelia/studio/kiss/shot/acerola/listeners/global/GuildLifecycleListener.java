@@ -1,11 +1,16 @@
 package org.camelia.studio.kiss.shot.acerola.listeners.global;
 
+import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent;
 import net.dv8tion.jda.api.events.guild.GuildLeaveEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import org.camelia.studio.kiss.shot.acerola.audio.PlayerManager;
+import org.camelia.studio.kiss.shot.acerola.models.ServerArrival;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.models.ServerRegistration;
 import org.camelia.studio.kiss.shot.acerola.services.DiscordServerService;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfigurationService;
+import org.camelia.studio.kiss.shot.acerola.services.onboarding.WelcomeMessageSender;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingService;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -16,7 +21,19 @@ public class GuildLifecycleListener extends ListenerAdapter {
 
     @Override
     public void onGuildJoin(@NotNull GuildJoinEvent event) {
-        DiscordServerService.getInstance().register(event.getGuild().getId());
+        Guild guild = event.getGuild();
+        ServerLocale initialLocale = ServerLocale.initialFor(
+                guild.getLocale(),
+                guild.getFeatures().contains("COMMUNITY"));
+        ServerRegistration registration = DiscordServerService.getInstance().join(guild.getId(), initialLocale);
+
+        // Discord émet parfois cet événement pour un serveur jamais quitté (panne) : ne pas l'accueillir à nouveau.
+        if (registration.arrival() != ServerArrival.KNOWN) {
+            new WelcomeMessageSender().send(
+                    guild,
+                    ServerLocale.fromCode(registration.server().locale()),
+                    registration.arrival());
+        }
     }
 
     @Override

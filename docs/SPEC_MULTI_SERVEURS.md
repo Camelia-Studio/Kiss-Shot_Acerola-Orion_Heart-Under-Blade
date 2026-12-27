@@ -78,11 +78,11 @@ Ces commandes restent toujours disponibles :
 Cette commande assure la première configuration :
 
 - choix de la langue ;
-- sélection des modules ;
-- saisie des paramètres indispensables ;
-- vérification des permissions du bot ;
-- vérification des rôles et salons ;
-- activation uniquement après validation complète.
+- vérification des permissions du bot, module par module ;
+- renvoi vers le backoffice, où se règlent et s'activent les modules ;
+- remise à zéro de la configuration, après confirmation.
+
+Le choix et le réglage des modules ne sont pas refaits dans Discord : le backoffice et `/config` s'en chargent, et un module n'est activé qu'après validation complète.
 
 ### `/config`
 

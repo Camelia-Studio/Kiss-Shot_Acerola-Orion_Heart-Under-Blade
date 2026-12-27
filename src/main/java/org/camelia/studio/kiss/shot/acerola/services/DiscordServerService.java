@@ -4,6 +4,8 @@ import net.dv8tion.jda.api.entities.Guild;
 import org.camelia.studio.kiss.shot.acerola.api.ApiClient;
 import org.camelia.studio.kiss.shot.acerola.api.ServerApi;
 import org.camelia.studio.kiss.shot.acerola.models.DiscordServer;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.models.ServerRegistration;
 import org.camelia.studio.kiss.shot.acerola.models.ServerSynchronization;
 
 import java.util.Collection;
@@ -27,6 +29,18 @@ public class DiscordServerService {
 
     public DiscordServer register(String discordId) {
         return api.register(discordId);
+    }
+
+    public ServerRegistration join(String discordId, ServerLocale initialLocale) {
+        return api.join(discordId, initialLocale);
+    }
+
+    public DiscordServer changeLocale(String discordId, ServerLocale locale, String actorId) {
+        return api.changeLocale(discordId, locale, actorId);
+    }
+
+    public DiscordServer reset(String discordId, String actorId) {
+        return api.reset(discordId, actorId);
     }
 
     public void markLeft(String discordId) {
