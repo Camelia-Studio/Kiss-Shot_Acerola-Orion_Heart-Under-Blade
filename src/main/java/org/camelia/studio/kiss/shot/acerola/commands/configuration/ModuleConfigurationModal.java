@@ -547,6 +547,7 @@ public final class ModuleConfigurationModal {
             case AUTO_SANCTION_CHANNEL -> "Sanction automatique par salon";
             case AUTO_SANCTION_ROLE -> "Sanction automatique par rôle";
             case MEMBER_AUDIT -> "Audit des membres";
+            case EVENT_SERIES -> "Séries d'événements";
         };
     }
 

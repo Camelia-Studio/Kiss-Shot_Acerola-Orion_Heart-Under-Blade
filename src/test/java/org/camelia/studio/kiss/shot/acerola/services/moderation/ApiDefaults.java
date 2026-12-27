@@ -27,6 +27,15 @@ public final class ApiDefaults {
                 values.remove(ModuleSetting.SANCTION_ACTION);
             }
             case MEMBER_AUDIT -> values.putAll(ModerationSettings.memberAuditValues(true, true));
+            case EVENT_SERIES -> {
+                values.put(ModuleSetting.EVENT_SERIES_INTERVAL_DAYS, "7");
+                values.put(ModuleSetting.EVENT_SERIES_START_TIME, "22:00");
+                values.put(ModuleSetting.EVENT_SERIES_TIMEZONE, "Europe/Paris");
+                values.put(ModuleSetting.EVENT_SERIES_DURATION_MINUTES, "120");
+                values.put(ModuleSetting.EVENT_SERIES_PART_LABEL, "Partie");
+                values.put(ModuleSetting.EVENT_SERIES_KEYWORD, "");
+                values.put(ModuleSetting.EVENT_SERIES_LOCATION, "");
+            }
             default -> {
             }
         }

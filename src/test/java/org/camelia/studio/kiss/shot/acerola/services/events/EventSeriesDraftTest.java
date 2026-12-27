@@ -1,0 +1,140 @@
+package org.camelia.studio.kiss.shot.acerola.services.events;
+
+import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
+import org.camelia.studio.kiss.shot.acerola.commands.events.SeriesCommand;
+import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
+import org.camelia.studio.kiss.shot.acerola.models.ModuleSetting;
+import org.camelia.studio.kiss.shot.acerola.models.ModuleStatus;
+import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
+import org.camelia.studio.kiss.shot.acerola.services.moderation.ApiDefaults;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.IntStream;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class EventSeriesDraftTest {
+    private Instant now = Instant.parse("2026-12-27T12:00:00Z");
+    private final EventSeriesDrafts drafts = new EventSeriesDrafts(new Clock() {
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    });
+
+    @Test
+    void aDraftCanOnlyBeUsedOnceByItsAuthor() {
+        String id = drafts.add(draft(1));
+
+        assertTrue(drafts.take(id, "guild", "someone").isEmpty());
+        assertTrue(drafts.take(id, "other", "author").isEmpty());
+        assertTrue(drafts.take(id, "guild", "author").isPresent());
+        assertTrue(drafts.take(id, "guild", "author").isEmpty());
+    }
+
+    @Test
+    void aDraftExpires() {
+        String id = drafts.add(draft(1));
+        now = now.plus(EventSeriesDrafts.LIFETIME);
+
+        assertTrue(drafts.take(id, "guild", "author").isEmpty());
+    }
+
+    @Test
+    void theCommandVenueReplacesTheServerOne() {
+        EventSeriesSettings channel = settings(Set.of("1"), "");
+        EventSeriesSettings text = settings(Set.of(), "Chez nous");
+
+        assertEquals("<#1>", EventVenue.choose(Optional.empty(), "", channel).display());
+        assertEquals("Ailleurs", EventVenue.choose(Optional.empty(), " Ailleurs ", channel).display());
+        assertEquals("Chez nous", EventVenue.choose(Optional.empty(), "", text).display());
+        assertEquals("<#2>", EventVenue.choose(Optional.of("2"), "", text).display());
+    }
+
+    @Test
+    void aVenueIsRequiredAndUnique() {
+        assertThrows(IllegalArgumentException.class, () ->
+                EventVenue.choose(Optional.empty(), "", settings(Set.of(), "")));
+        assertThrows(IllegalArgumentException.class, () ->
+                EventVenue.choose(Optional.of("2"), "Ailleurs", settings(Set.of(), "")));
+    }
+
+    /**
+     * Pire cas : le nombre maximal de séances avec les textes les plus longs doit tenir dans un embed.
+     */
+    @Test
+    void theLongestSeriesFitsInItsMessages() {
+        EventSeriesDraft draft = draft(EventSeriesPlanner.MAX_SESSIONS);
+        String url = "https://discord.com/events/" + "9".repeat(20) + "/" + "9".repeat(20);
+
+        MessageEmbed preview = assertDoesNotThrow(() ->
+                EventSeriesMessages.preview(draft, settings(Set.of(), "Chez nous")));
+        MessageEmbed announcement = assertDoesNotThrow(() -> EventSeriesMessages.announcement(
+                draft, Collections.nCopies(EventSeriesPlanner.MAX_SESSIONS, url), null));
+
+        assertTrue(preview.isSendable());
+        assertTrue(announcement.isSendable());
+        assertTrue(announcement.getDescription().contains("](" + url + ") — <t:"));
+    }
+
+    @Test
+    void theCommandIsAcceptedByDiscordRulesAndReserved() {
+        SeriesCommand command = new SeriesCommand();
+
+        assertDoesNotThrow(() -> Commands.slash(command.getName(), command.getDescription())
+                .addOptions(command.getOptions()));
+        assertEquals(Set.of(Permission.CREATE_SCHEDULED_EVENTS), command.requiredPermissions());
+        assertEquals(Optional.of(ModuleType.EVENT_SERIES), command.requiredModule());
+    }
+
+    private EventSeriesDraft draft(int sessions) {
+        return new EventSeriesDraft(
+                "guild",
+                "author",
+                "T".repeat(60),
+                IntStream.range(0, sessions)
+                        .mapToObj(index -> new EventSeriesPlanner.Session(
+                                "nom", "L".repeat(20) + " 9999 à 9999", "d".repeat(1000), now, now.plus(Duration.ofHours(2))))
+                        .toList(),
+                new EventVenue(Optional.empty(), "v".repeat(100)),
+                Optional.empty());
+    }
+
+    private static EventSeriesSettings settings(Set<String> venue, String location) {
+        return EventSeriesSettings.from(new ModuleConfiguration(
+                ModuleType.EVENT_SERIES,
+                ModuleStatus.ACTIVE,
+                null,
+                null,
+                Map.of(),
+                Map.of(ModuleResourcePurpose.VENUE, venue),
+                ApiDefaults.settings(ModuleType.EVENT_SERIES))
+                .withSettings(Map.of(ModuleSetting.EVENT_SERIES_LOCATION, location)));
+    }
+}

@@ -32,6 +32,7 @@
 
 ### Utilitaires
 
+- création des événements Discord d'une série de séances en une commande, avec aperçu et annonce facultative ;
 - envoi et modification de messages au nom du bot ;
 - commande de vérification de disponibilité ;
 - accueil automatique des nouveaux membres.
@@ -43,6 +44,7 @@
 | Modération | `/averto`, `/avertolist` |
 | Musique | `/play`, `/pause`, `/stop`, `/skip`, `/queue`, `/nowplaying`, `/repeat`, `/shuffle`, `/volume` |
 | Vocal | `/record` |
+| Événements | `/serie` |
 | Configuration | `/onboarding`, `/config` |
 | Utilitaires | `/msgsend`, `/msgedit`, `/ping` |
 

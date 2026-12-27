@@ -5,5 +5,7 @@ public enum ModuleResourcePurpose {
     WATCHED,
     PROTECTED,
     EXCLUDED,
-    LOG
+    LOG,
+    VENUE,
+    ANNOUNCEMENT
 }
