@@ -43,6 +43,7 @@
 | Modération | `/averto`, `/avertolist` |
 | Musique | `/play`, `/pause`, `/stop`, `/skip`, `/queue`, `/nowplaying`, `/repeat`, `/shuffle`, `/volume` |
 | Vocal | `/record` |
+| Configuration | `/onboarding`, `/config` |
 | Utilitaires | `/msgsend`, `/msgedit`, `/ping` |
 
 Les commandes sont enregistrées globalement et ne sont utilisables que dans un serveur Discord.
@@ -77,6 +78,7 @@ Les principales variables sont :
 | `BOT_TOKEN` | Jeton de l'application Discord |
 | `API_BASE_URL` | URL de l'API Kiss-Shot, préfixe `/api` compris |
 | `API_BOT_TOKEN` | Token statique du bot, envoyé en `Authorization: Bearer` (même valeur que côté API) |
+| `BACKOFFICE_URL` | URL du backoffice, préfixe `/backoffice` compris (optionnelle) : ajoute un bouton au message d'accueil et à `/onboarding` |
 | `HEALTHCHECK_URL` | URL d'une sonde de monitoring en mode push (optionnelle), voir [Healthcheck](#healthcheck) |
 | `SAUCY_*` | Configuration des aperçus Twitter/X, Pixiv et Misskey |
 | `RECORDING_*` | Configuration des enregistrements vocaux |

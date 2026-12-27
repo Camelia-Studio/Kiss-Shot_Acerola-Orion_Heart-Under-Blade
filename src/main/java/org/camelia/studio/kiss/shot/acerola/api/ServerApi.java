@@ -3,6 +3,9 @@ package org.camelia.studio.kiss.shot.acerola.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.camelia.studio.kiss.shot.acerola.models.DiscordServer;
 import org.camelia.studio.kiss.shot.acerola.models.DiscordServerLifecycle;
+import org.camelia.studio.kiss.shot.acerola.models.ServerArrival;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.models.ServerRegistration;
 import org.camelia.studio.kiss.shot.acerola.models.ServerSynchronization;
 
 import java.util.ArrayList;
@@ -51,6 +54,32 @@ public class ServerApi {
      */
     public DiscordServer register(String discordId) {
         return toServer(client.put("/servers/" + discordId, Map.of()));
+    }
+
+    /**
+     * Le bot vient d'être invité. À réserver à {@code GuildJoinEvent} : au retour après un départ, l'API désactive
+     * les modules du serveur (réglages conservés). La langue ne sert que si le serveur est nouveau.
+     */
+    public ServerRegistration join(String discordId, ServerLocale initialLocale) {
+        JsonNode response = client.put(
+                "/servers/" + discordId,
+                Map.of("joined", true, "locale", initialLocale.code()));
+        return new ServerRegistration(
+                toServer(response),
+                ServerArrival.valueOf(response.path("arrival").asText()));
+    }
+
+    public DiscordServer changeLocale(String discordId, ServerLocale locale, String actorId) {
+        return toServer(client.put(
+                "/servers/" + discordId + "/locale",
+                Map.of("actorId", actorId, "locale", locale.code())));
+    }
+
+    /**
+     * Efface la configuration du serveur. Les avertissements, la langue et l'historique sont conservés.
+     */
+    public DiscordServer reset(String discordId, String actorId) {
+        return toServer(client.post("/servers/" + discordId + "/reset", Map.of("actorId", actorId)));
     }
 
     public DiscordServer markLeft(String discordId) {

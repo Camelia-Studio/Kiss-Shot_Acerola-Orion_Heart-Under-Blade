@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.camelia.studio.kiss.shot.acerola.models.Averto;
 import org.camelia.studio.kiss.shot.acerola.models.DiscordServer;
 import org.camelia.studio.kiss.shot.acerola.models.DiscordServerLifecycle;
+import org.camelia.studio.kiss.shot.acerola.models.ServerArrival;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.models.ServerRegistration;
 import org.camelia.studio.kiss.shot.acerola.models.ServerSynchronization;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +43,55 @@ class ServerAndAvertoApiTest {
                     null,
                     "fr",
                     "111111111111111111"), registered);
+        }
+    }
+
+    /**
+     * Annoncer une invitation au démarrage désactiverait les modules d'un serveur marqué quitté à tort.
+     */
+    @Test
+    void registeringNeverClaimsAnInvitation() throws IOException {
+        try (FakeApiServer server = new FakeApiServer()) {
+            server.respond("PUT", "/servers/" + SERVER, 200, SERVER_JSON);
+
+            new ServerApi(server.client()).register(SERVER);
+
+            assertEquals(mapper.readTree("{}"), mapper.readTree(server.requests().getFirst().body()));
+        }
+    }
+
+    @Test
+    void joiningSendsTheInvitationAndReturnsTheArrival() throws IOException {
+        try (FakeApiServer server = new FakeApiServer()) {
+            server.respond("PUT", "/servers/" + SERVER, 200,
+                    SERVER_JSON.replace("\"leftAt\":null", "\"leftAt\":null,\"arrival\":\"RETURNED\""));
+
+            ServerRegistration registration = new ServerApi(server.client()).join(SERVER, ServerLocale.ENGLISH);
+
+            assertEquals(ServerArrival.RETURNED, registration.arrival());
+            assertEquals("fr", registration.server().locale());
+            assertEquals(
+                    mapper.readTree("{\"joined\":true,\"locale\":\"en\"}"),
+                    mapper.readTree(server.requests().getFirst().body()));
+        }
+    }
+
+    @Test
+    void changingTheLocaleAndResettingNameTheActor() throws IOException {
+        try (FakeApiServer server = new FakeApiServer()) {
+            server.respond("PUT", "/servers/" + SERVER + "/locale", 200, SERVER_JSON.replace("\"fr\"", "\"en\""));
+            server.respond("POST", "/servers/" + SERVER + "/reset", 200, SERVER_JSON);
+            ServerApi api = new ServerApi(server.client());
+
+            assertEquals("en", api.changeLocale(SERVER, ServerLocale.ENGLISH, "42").locale());
+            api.reset(SERVER, "42");
+
+            assertEquals(
+                    mapper.readTree("{\"actorId\":\"42\",\"locale\":\"en\"}"),
+                    mapper.readTree(server.requests("PUT").getFirst().body()));
+            assertEquals(
+                    mapper.readTree("{\"actorId\":\"42\"}"),
+                    mapper.readTree(server.requests("POST").getFirst().body()));
         }
     }
 
