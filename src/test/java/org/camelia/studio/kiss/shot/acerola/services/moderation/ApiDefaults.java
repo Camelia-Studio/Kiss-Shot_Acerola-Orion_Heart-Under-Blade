@@ -35,6 +35,10 @@ public final class ApiDefaults {
                 values.put(ModuleSetting.EVENT_SERIES_PART_LABEL, "Partie");
                 values.put(ModuleSetting.EVENT_SERIES_KEYWORD, "");
                 values.put(ModuleSetting.EVENT_SERIES_LOCATION, "");
+                values.put(
+                        ModuleSetting.EVENT_SERIES_ANNOUNCEMENT_MESSAGE,
+                        "Hey {role} ! De nouvelles séances viennent d'arriver, "
+                                + "pense à t'inscrire si la série t'intéresse.");
             }
             default -> {
             }

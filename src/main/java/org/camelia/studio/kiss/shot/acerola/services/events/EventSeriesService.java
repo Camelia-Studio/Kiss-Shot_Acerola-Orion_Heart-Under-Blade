@@ -164,19 +164,18 @@ public class EventSeriesService {
                         events.stream().map(ScheduledEvent::getJumpUrl).toList(),
                         events.getFirst().getImageUrl()))
                 .setAllowedMentions(List.of());
-        if (settings.mentionedRoleId().isEmpty()) {
-            return message.submit().thenApply(ignored -> true);
+        Role role = settings.mentionedRoleId().map(guild::getRoleById).orElse(null);
+        String text = EventSeriesMessages.announcementText(
+                settings.announcementMessage(), draft.title(), Optional.ofNullable(role).map(Role::getId));
+        if (!text.isEmpty()) {
+            message = message.setContent(text);
         }
-
-        Role role = guild.getRoleById(settings.mentionedRoleId().get());
         if (role == null) {
-            return message.submit().thenApply(ignored -> false);
+            return message.submit().thenApply(ignored -> settings.mentionedRoleId().isEmpty());
         }
+        // Seul le rôle réglé est notifié, quoi que contiennent le message ou le titre.
         boolean pinged = role.isMentionable()
                 || guild.getSelfMember().hasPermission(channel, Permission.MESSAGE_MENTION_EVERYONE);
-        return message.setContent(role.getAsMention())
-                .mentionRoles(role.getId())
-                .submit()
-                .thenApply(ignored -> pinged);
+        return message.mentionRoles(role.getId()).submit().thenApply(ignored -> pinged);
     }
 }

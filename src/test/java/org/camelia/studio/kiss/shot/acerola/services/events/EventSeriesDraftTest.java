@@ -118,6 +118,21 @@ class EventSeriesDraftTest {
     }
 
     @Test
+    void theAnnouncementTextMentionsTheRoleAndTheTitle() {
+        Optional<String> role = Optional.of("42");
+
+        assertEquals("Hey <@&42> ! Voici Frieren.",
+                EventSeriesMessages.announcementText("Hey {role} ! Voici {titre}.", "Frieren", role));
+        assertEquals("Hey ! Voici Frieren.",
+                EventSeriesMessages.announcementText("Hey {role} ! Voici {titre}.", "Frieren", Optional.empty()));
+        assertEquals("<@&42> Bonjour", EventSeriesMessages.announcementText("Bonjour", "Frieren", role));
+        assertEquals("<@&42>", EventSeriesMessages.announcementText("", "Frieren", role));
+        assertEquals("", EventSeriesMessages.announcementText("", "Frieren", Optional.empty()));
+        assertEquals(2000, EventSeriesMessages.announcementText(
+                "{titre}".repeat(71), "T".repeat(90), role).length());
+    }
+
+    @Test
     void theCommandIsAcceptedByDiscordRulesAndReserved() {
         SeriesCommand command = new SeriesCommand();
 
