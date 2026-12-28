@@ -1,13 +1,21 @@
 package org.camelia.studio.kiss.shot.acerola.services.events;
 
 import net.dv8tion.jda.api.EmbedBuilder;
+import net.dv8tion.jda.api.components.MessageTopLevelComponent;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
 import net.dv8tion.jda.api.components.buttons.Button;
+import net.dv8tion.jda.api.components.container.Container;
+import net.dv8tion.jda.api.components.container.ContainerChildComponent;
+import net.dv8tion.jda.api.components.mediagallery.MediaGallery;
+import net.dv8tion.jda.api.components.mediagallery.MediaGalleryItem;
+import net.dv8tion.jda.api.components.textdisplay.TextDisplay;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.utils.MarkdownSanitizer;
 import net.dv8tion.jda.api.utils.TimeFormat;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -20,6 +28,8 @@ public final class EventSeriesMessages {
     public static final String CREATE_PREFIX = "series:create:";
     public static final String CANCEL_PREFIX = "series:cancel:";
     private static final int COLOR = 0xF39C12;
+    // Limite Discord du texte d'un message en Components V2.
+    static final int MAX_TEXT_LENGTH = 4000;
     private static final String ROLE_PLACEHOLDER = "{role}";
     private static final String TITLE_PLACEHOLDER = "{titre}";
 
@@ -55,22 +65,50 @@ public final class EventSeriesMessages {
     }
 
     /**
+     * Annonce en Components V2 : le message du serveur, l'encadré des séances, puis l'illustration
+     * sur toute la largeur.
+     *
+     * @param text     message du serveur, vide s'il n'y en a pas
      * @param urls     liens des événements, dans l'ordre des séances
      * @param imageUrl illustration hébergée par Discord, ou {@code null}
      */
-    public static MessageEmbed announcement(EventSeriesDraft draft, List<String> urls, String imageUrl) {
-        return new EmbedBuilder()
-                .setTitle(draft.title())
-                .setColor(COLOR)
-                .setDescription(IntStream.range(0, draft.sessions().size())
-                        .mapToObj(index -> {
-                            EventSeriesPlanner.Session session = draft.sessions().get(index);
-                            return line("[" + session.parts() + "](" + urls.get(index) + ")", session);
-                        })
-                        .collect(Collectors.joining("\n")))
-                .addField("Lieu", draft.venue().display(), false)
-                .setImage(imageUrl)
-                .build();
+    public static List<MessageTopLevelComponent> announcement(
+            EventSeriesDraft draft,
+            String text,
+            List<String> urls,
+            String imageUrl
+    ) {
+        String title = "## " + MarkdownSanitizer.escape(draft.title());
+        String sessions = IntStream.range(0, draft.sessions().size())
+                .mapToObj(index -> {
+                    EventSeriesPlanner.Session session = draft.sessions().get(index);
+                    return line("[" + session.parts() + "](" + urls.get(index) + ")", session);
+                })
+                .collect(Collectors.joining("\n"));
+        String venue = "**Lieu**\n" + draft.venue().display();
+
+        // Discord limite le texte du message entier : les séances passent d'abord, la description en dernier.
+        int remaining = MAX_TEXT_LENGTH - title.length() - sessions.length() - venue.length();
+        String intro = text.isEmpty() ? "" : truncate(text, remaining);
+        remaining -= intro.length();
+
+        List<ContainerChildComponent> children = new ArrayList<>();
+        children.add(TextDisplay.of(title));
+        if (!draft.description().isEmpty() && remaining > 0) {
+            children.add(TextDisplay.of(truncate(draft.description(), remaining)));
+        }
+        children.add(TextDisplay.of(sessions));
+        children.add(TextDisplay.of(venue));
+
+        List<MessageTopLevelComponent> message = new ArrayList<>();
+        if (!intro.isEmpty()) {
+            message.add(TextDisplay.of(intro));
+        }
+        message.add(Container.of(children).withAccentColor(COLOR));
+        if (imageUrl != null) {
+            message.add(MediaGallery.of(MediaGalleryItem.fromUrl(imageUrl)));
+        }
+        return message;
     }
 
     // Discord affiche ces dates dans le fuseau de chaque lecteur.

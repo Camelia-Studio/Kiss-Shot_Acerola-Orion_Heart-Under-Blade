@@ -1,6 +1,10 @@
 package org.camelia.studio.kiss.shot.acerola.services.events;
 
 import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.components.MessageTopLevelComponent;
+import net.dv8tion.jda.api.components.container.Container;
+import net.dv8tion.jda.api.components.mediagallery.MediaGallery;
+import net.dv8tion.jda.api.components.textdisplay.TextDisplay;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import org.camelia.studio.kiss.shot.acerola.commands.events.SeriesCommand;
@@ -24,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -87,7 +92,7 @@ class EventSeriesDraftTest {
     }
 
     /**
-     * Pire cas : le nombre maximal de séances avec les textes les plus longs doit tenir dans un embed.
+     * Pire cas : le nombre maximal de séances avec les textes les plus longs doit tenir dans les messages.
      */
     @Test
     void theLongestSeriesFitsInItsMessages() {
@@ -96,12 +101,36 @@ class EventSeriesDraftTest {
 
         MessageEmbed preview = assertDoesNotThrow(() ->
                 EventSeriesMessages.preview(draft, settings(Set.of(), "Chez nous")));
-        MessageEmbed announcement = assertDoesNotThrow(() -> EventSeriesMessages.announcement(
-                draft, Collections.nCopies(EventSeriesPlanner.MAX_SESSIONS, url), null));
+        List<MessageTopLevelComponent> announcement = assertDoesNotThrow(() -> EventSeriesMessages.announcement(
+                draft, "p".repeat(2000), Collections.nCopies(EventSeriesPlanner.MAX_SESSIONS, url), null));
 
         assertTrue(preview.isSendable());
-        assertTrue(announcement.isSendable());
-        assertTrue(announcement.getDescription().contains("](" + url + ") — <t:"));
+        List<String> texts = texts(announcement);
+        assertTrue(texts.stream().mapToInt(String::length).sum() <= EventSeriesMessages.MAX_TEXT_LENGTH);
+        assertEquals(EventSeriesPlanner.MAX_SESSIONS, texts.stream()
+                .flatMap(String::lines)
+                .filter(line -> line.contains("](" + url + ") — <t:"))
+                .count());
+    }
+
+    @Test
+    void theAnnouncementEndsWithTheImageOutsideTheContainer() {
+        String image = "https://cdn.discordapp.com/guild-events/1/abc.png";
+
+        List<MessageTopLevelComponent> announcement = EventSeriesMessages.announcement(
+                draft(1), "Ping", List.of("https://discord.com/events/1/2"), image);
+
+        assertEquals("Ping", ((TextDisplay) announcement.getFirst()).getContent());
+        assertTrue(texts(announcement).contains("d".repeat(1000)));
+        assertEquals(image, ((MediaGallery) announcement.getLast()).getItems().getFirst().getUrl());
+    }
+
+    private static List<String> texts(List<MessageTopLevelComponent> message) {
+        return message.stream()
+                .flatMap(component -> component instanceof Container container
+                        ? container.getComponents().stream().map(child -> child.asTextDisplay().getContent())
+                        : component instanceof TextDisplay text ? Stream.of(text.getContent()) : Stream.empty())
+                .toList();
     }
 
     @Test
@@ -110,6 +139,7 @@ class EventSeriesDraftTest {
                 "guild",
                 "author",
                 "Titre",
+                "",
                 List.of(new EventSeriesPlanner.Session("nom", "Ép. 01", "", now, now.plus(Duration.ofMinutes(90)))),
                 new EventVenue(Optional.empty(), "Chez nous"),
                 Optional.empty());
@@ -158,6 +188,7 @@ class EventSeriesDraftTest {
                 "guild",
                 "author",
                 "T".repeat(60),
+                "d".repeat(1000),
                 IntStream.range(0, sessions)
                         .mapToObj(index -> new EventSeriesPlanner.Session(
                                 "nom", "L".repeat(20) + " 9999 à 9999", "d".repeat(1000), now, now.plus(Duration.ofHours(2))))
