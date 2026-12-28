@@ -10,6 +10,7 @@ import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction;
 import net.dv8tion.jda.api.requests.restaction.ScheduledEventAction;
+import net.dv8tion.jda.api.utils.ImageProxy;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.LogChannelResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +33,8 @@ public class EventSeriesService {
     private static final Logger logger = LoggerFactory.getLogger(EventSeriesService.class);
     // Limite de Discord, événements programmés et en cours confondus.
     private static final int MAX_EVENTS_PER_GUILD = 100;
+    // Sans taille demandée, Discord peut ne servir qu'une vignette, que l'annonce n'agrandit pas.
+    private static final int ANNOUNCEMENT_IMAGE_SIZE = 1024;
 
     /**
      * @return le compte rendu destiné à l'auteur de la commande
@@ -159,17 +162,17 @@ public class EventSeriesService {
             EventSeriesSettings settings,
             List<ScheduledEvent> events
     ) {
-        MessageCreateAction message = channel.sendMessageEmbeds(EventSeriesMessages.announcement(
-                        draft,
-                        events.stream().map(ScheduledEvent::getJumpUrl).toList(),
-                        events.getFirst().getImageUrl()))
-                .setAllowedMentions(List.of());
         Role role = settings.mentionedRoleId().map(guild::getRoleById).orElse(null);
         String text = EventSeriesMessages.announcementText(
                 settings.announcementMessage(), draft.title(), Optional.ofNullable(role).map(Role::getId));
-        if (!text.isEmpty()) {
-            message = message.setContent(text);
-        }
+        ImageProxy image = events.getFirst().getImage();
+        MessageCreateAction message = channel.sendMessageComponents(EventSeriesMessages.announcement(
+                        draft,
+                        text,
+                        events.stream().map(ScheduledEvent::getJumpUrl).toList(),
+                        image == null ? null : image.getUrl(ANNOUNCEMENT_IMAGE_SIZE)))
+                .useComponentsV2()
+                .setAllowedMentions(List.of());
         if (role == null) {
             return message.submit().thenApply(ignored -> settings.mentionedRoleId().isEmpty());
         }

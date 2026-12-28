@@ -133,6 +133,7 @@ public class SeriesCommand implements ISlashCommand {
                 settings);
         requestedChannel.ifPresent(channel -> checkAccess(channel, member, guild.getSelfMember()));
 
+        String description = event.getOption("description", "", OptionMapping::getAsString).strip();
         List<EventSeriesPlanner.Session> sessions = EventSeriesPlanner.plan(
                 new EventSeriesPlanner.Request(
                         title,
@@ -144,7 +145,7 @@ public class SeriesCommand implements ISlashCommand {
                         event.getOption(
                                 "duree", settings.duration(), option -> Duration.ofMinutes(option.getAsLong())),
                         settings.partLabel(),
-                        event.getOption("description", "", OptionMapping::getAsString),
+                        description,
                         settings.keyword()),
                 Instant.now());
 
@@ -152,6 +153,7 @@ public class SeriesCommand implements ISlashCommand {
                 guild.getId(),
                 member.getId(),
                 title,
+                description,
                 sessions,
                 venue,
                 Optional.ofNullable(event.getOption("image", OptionMapping::getAsAttachment))
