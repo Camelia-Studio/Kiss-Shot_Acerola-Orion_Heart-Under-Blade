@@ -108,7 +108,11 @@ public class AvertoListCommand implements ISlashCommand {
                     Messages.get(locale, "averto.list.entry", averto.id()),
                     Messages.get(locale, "averto.list.user", "<@" + averto.userId() + ">") + "\n" +
                             Messages.get(locale, "averto.list.reason", averto.reason()) + "\n" +
-                            Messages.get(locale, "averto.list.moderator", "<@" + averto.moderatorId() + ">") + "\n" +
+                            Messages.get(locale, "averto.list.moderator",
+                                    // « 0 » : le modérateur a anonymisé ses actions.
+                                    "0".equals(averto.moderatorId())
+                                            ? Messages.get(locale, "averto.list.anonymous")
+                                            : "<@" + averto.moderatorId() + ">") + "\n" +
                             Messages.get(locale, "averto.list.date",
                                     "<t:" + averto.createdAt().getEpochSecond() + ":f>") + "\n" +
                             Messages.get(locale, "averto.list.proof", averto.file() != null
