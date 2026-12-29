@@ -7,22 +7,34 @@ import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
 import com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason;
+import org.camelia.studio.kiss.shot.acerola.utils.Limits;
 
 public class TrackScheduler extends AudioEventAdapter {
     private final AudioPlayer player;
     private final Queue<AudioTrack> queue;
+    private final int maxQueueSize;
     private boolean loop = false;
     private boolean repeat = false;
 
     public TrackScheduler(AudioPlayer player) {
+        this(player, Limits.musicQueueSize());
+    }
+
+    TrackScheduler(AudioPlayer player, int maxQueueSize) {
+        this.maxQueueSize = maxQueueSize;
         this.player = player;
         this.queue = new LinkedList<>();
     }
 
-    public void queue(AudioTrack track) {
-        if (!player.startTrack(track, true)) {
-            queue.offer(track);
+    /** @return false si la file est pleine */
+    public boolean queue(AudioTrack track) {
+        if (player.startTrack(track, true)) {
+            return true;
         }
+        if (queue.size() >= maxQueueSize) {
+            return false;
+        }
+        return queue.offer(track);
     }
 
     @Override
@@ -35,7 +47,9 @@ public class TrackScheduler extends AudioEventAdapter {
     public void nextTrack() {
         AudioTrack track = queue.poll();
 
-        if (loop) {
+        if (track == null) {
+            // Fin de file : rien à répéter.
+        } else if (loop) {
             queue.offer(track.makeClone());
         } else if (repeat) {
             // ON ajoute la track au début de la queue

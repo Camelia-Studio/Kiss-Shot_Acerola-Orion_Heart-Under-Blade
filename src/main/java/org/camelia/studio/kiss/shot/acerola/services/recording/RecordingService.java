@@ -22,11 +22,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 public class RecordingService {
     private static volatile RecordingService INSTANCE;
@@ -36,7 +39,9 @@ public class RecordingService {
     private final AudioTranscoder transcoder;
     private final Map<Long, ActiveRecording> recordings = new ConcurrentHashMap<>();
     private final Map<Long, ScheduledFuture<?>> emptyStopTasks = new ConcurrentHashMap<>();
-    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+    private final Map<Long, ScheduledFuture<?>> maxDurationTasks = new ConcurrentHashMap<>();
+    // Deux fils : la conversion d'un enregistrement ne doit pas retarder l'arrêt d'un autre.
+    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2, runnable -> {
         Thread thread = new Thread(runnable, "recording-empty-channel-watchdog");
         thread.setDaemon(true);
         return thread;
@@ -45,6 +50,7 @@ public class RecordingService {
     private RecordingService(RecordingConfig config, AudioTranscoder transcoder) {
         this.config = config;
         this.transcoder = transcoder;
+        scheduler.scheduleWithFixedDelay(this::sweepTemporaryFiles, 0, 5, TimeUnit.MINUTES);
     }
 
     public static RecordingService getInstance() {
@@ -82,6 +88,9 @@ public class RecordingService {
         if (recordings.containsKey(guildId)) {
             throw new RecordingStateException("record.already-running");
         }
+        if (recordings.size() >= config.maxConcurrent()) {
+            throw new RecordingStateException("record.too-many");
+        }
 
         AudioManager audioManager = guild.getAudioManager();
         if (audioManager.isConnected() && audioManager.getConnectedChannel().getIdLong() != channel.getIdLong()) {
@@ -103,6 +112,10 @@ public class RecordingService {
                 startedBy.getIdLong());
 
         recordings.put(guildId, activeRecording);
+        maxDurationTasks.put(guildId, scheduler.schedule(
+                () -> stopAfterMaxDuration(guild, activeRecording),
+                config.maxDuration().toSeconds(),
+                TimeUnit.SECONDS));
         audioManager.setSelfDeafened(false);
         audioManager.setReceivingHandler(new VoiceRecordingReceiveHandler(session, guild.getSelfMember().getId()));
 
@@ -152,6 +165,7 @@ public class RecordingService {
         }
 
         cancelEmptyChannelTimeout(guildId);
+        cancelMaxDuration(guildId);
         AudioManager audioManager = guild.getAudioManager();
         audioManager.setReceivingHandler(null);
 
@@ -167,6 +181,7 @@ public class RecordingService {
         long guildId = guild.getIdLong();
         ActiveRecording activeRecording = recordings.remove(guildId);
         cancelEmptyChannelTimeout(guildId);
+        cancelMaxDuration(guildId);
 
         AudioManager audioManager = guild.getAudioManager();
         audioManager.setReceivingHandler(null);
@@ -268,16 +283,61 @@ public class RecordingService {
             }
         }
 
+        stopAndUpload(guild, activeRecording, result -> ServerLocales.text(guild, "record.empty-timeout",
+                config.emptyChannelTimeout().toSeconds(), formatDuration(result.duration())));
+    }
+
+    private void stopAfterMaxDuration(Guild guild, ActiveRecording expected) {
+        stopAndUpload(guild, expected, result -> ServerLocales.text(guild, "record.max-duration",
+                config.maxDuration().toMinutes(), formatDuration(result.duration())));
+    }
+
+    /** Arrêt décidé par le bot ; sans effet si l'enregistrement attendu est déjà terminé. */
+    private void stopAndUpload(
+            Guild guild,
+            ActiveRecording expected,
+            Function<RecordingStopResult, String> message) {
         try {
-            RecordingStopResult result = stopRecordingInternal(guild);
-            String message = ServerLocales.text(guild, "record.empty-timeout",
-                    config.emptyChannelTimeout().toSeconds(), formatDuration(result.duration()));
-            RecordingDiscordUploader.upload(activeRecording.outputChannel(), result, message, failure ->
-                    activeRecording.outputChannel()
-                            .sendMessage(ServerLocales.text(guild, "record.send-failed", failure.getMessage()))
+            RecordingStopResult result;
+            synchronized (this) {
+                if (recordings.get(guild.getIdLong()) != expected) {
+                    return;
+                }
+                result = stopRecordingInternal(guild);
+            }
+            RecordingDiscordUploader.upload(expected.outputChannel(), result, message.apply(result), failure ->
+                    expected.outputChannel()
+                            .sendMessage(ServerLocales.text(guild, "record.send-failed",
+                                    failure.getMessage(), config.failedRetention().toHours()))
                             .queue());
         } catch (Exception e) {
-            logger.error("Impossible d'arrêter automatiquement l'enregistrement", e);
+            logger.error("Impossible d'arrêter automatiquement l'enregistrement du serveur {}", guild.getId(), e);
+        }
+    }
+
+    public Duration maxDuration() {
+        return config.maxDuration();
+    }
+
+    public Duration failedRetention() {
+        return config.failedRetention();
+    }
+
+    private void sweepTemporaryFiles() {
+        try {
+            Set<Path> active = recordings.values().stream()
+                    .map(recording -> recording.session().directory())
+                    .collect(Collectors.toSet());
+            RecordingCleanup.sweep(config.tempDirectory(), config.failedRetention(), active, Instant.now());
+        } catch (RuntimeException exception) {
+            logger.warn("Nettoyage des enregistrements temporaires impossible", exception);
+        }
+    }
+
+    private void cancelMaxDuration(long guildId) {
+        ScheduledFuture<?> task = maxDurationTasks.remove(guildId);
+        if (task != null) {
+            task.cancel(false);
         }
     }
 

@@ -61,6 +61,11 @@ public class PlayCommand implements ISlashCommand {
             return;
         }
 
+        if (!PlayerManager.getInstance().hasRoomFor(event.getGuild())) {
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.too-many")).queue();
+            return;
+        }
+
         AudioManager audioManager = event.getGuild().getAudioManager();
         RecordingService recordingService = RecordingService.getInstance();
 

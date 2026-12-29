@@ -2,7 +2,7 @@
 
 **Kiss-Shot Acerola-Orion Heart-Under-Blade** est un bot Discord communautaire qui réunit des outils de modération, de musique, d'enregistrement vocal et d'enrichissement de liens. Il est développé par [CILA](https://cila.camelia-studio.org), la branche technique de l'association [Camélia Studio](https://camelia-studio.org).
 
-> Le projet est actuellement en développement. Son ouverture à d'autres serveurs Discord est en cours de préparation.
+> **Bêta publique.** Le bot peut déjà être installé sur d'autres serveurs ; l'ouverture officielle suivra le bilan de cette bêta. Signalez les problèmes sur le [serveur Discord de Camélia Studio](https://discord.gg/nBuZ9vJ).
 
 - [Découvrir le bot et ses fonctionnalités](https://cila.camelia-studio.org/kiss-shot/)
 - [Consulter le code source](https://git.crystalyx.net/camelia-studio/Kiss-Shot_Acerola-Orion_Heart-Under-Blade)
@@ -46,9 +46,26 @@
 | Vocal | `/record` |
 | Événements | `/serie` |
 | Configuration | `/onboarding`, `/config` |
-| Utilitaires | `/help`, `/msgsend`, `/msgedit`, `/ping` |
+| Utilitaires | `/help`, `/privacy`, `/msgsend`, `/msgedit`, `/ping` |
 
 Les commandes sont enregistrées globalement et ne sont utilisables que dans un serveur Discord.
+
+## Utiliser le bot sur un serveur
+
+- [Guide administrateur](https://cila.camelia-studio.org/kiss-shot/guide/administrateur) : installation, onboarding, permissions, masquage des commandes dans les paramètres d'intégration Discord et limites ;
+- [Guide des commandes](https://cila.camelia-studio.org/kiss-shot/guide/commandes) ;
+- [Confidentialité](https://cila.camelia-studio.org/kiss-shot/guide/confidentialite) : données enregistrées, conservation et suppression.
+
+## Données, limites et pannes
+
+- Les données d'un serveur sont conservées 30 jours après le départ du bot (`SERVER_DATA_RETENTION_DAYS`, côté site), puis purgées. `/config delete-data` les supprime immédiatement, après deux confirmations, sans toucher aux messages publiés sur Discord.
+- Les demandes individuelles (recherche, export, suppression par identifiant Discord) sont traitées à la main avec les commandes `app:data:*` du site.
+- Les enregistrements sont annoncés dans le salon, limités en durée et en nombre ; un fichier non envoyé est effacé au bout de 24 h. La file musicale et les aperçus de liens sont plafonnés. Les variables sont dans [`.env.example`](.env.example).
+- Le bot ne demande que les intents utiles et ne garde tous les membres en mémoire que sur les serveurs où l'audit des membres ou le bannissement par rôle est actif.
+- Si l'API ou sa base est indisponible, les sanctions et les écritures sont suspendues ; les autres modules continuent avec la dernière configuration connue, gardée en mémoire (rien après un redémarrage).
+- Les journaux portent l'identifiant du serveur, jamais le contenu des messages.
+
+Le suivi de la bêta est décrit dans [`docs/BETA_PUBLIQUE.md`](docs/BETA_PUBLIQUE.md).
 
 ## Technologies
 
@@ -133,7 +150,7 @@ Les échanges avec l'API sont regroupés dans `api/` : `ApiClient` (HTTP, authen
 - **Système d'aperçus de liens** — inspiré de [Saucy](https://github.com/Sn0wCrack/saucybot-discord), créé par Sn0wCrack.
 - **Typographies du site** — [DM Sans](https://fonts.google.com/specimen/DM+Sans) et [Fraunces](https://fonts.google.com/specimen/Fraunces), distribuées via Google Fonts.
 
-La page [Crédits](https://cila.camelia-studio.org/kiss-shot/credits.html) du site rassemble également ces attributions.
+La page [Crédits](https://cila.camelia-studio.org/kiss-shot/credits) du site rassemble également ces attributions.
 
 Ce projet de fans n'est ni affilié, ni sponsorisé, ni approuvé par les ayants droit de *Kizumonogatari* ou de la série *Monogatari*.
 

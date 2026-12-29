@@ -10,9 +10,12 @@ import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
 import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfigurationService;
+import org.camelia.studio.kiss.shot.acerola.services.privacy.DataDeletionMessages;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,6 +31,7 @@ public class ConfigCommand implements ISlashCommand {
     private static final String REVALIDATE = "revalidate";
     private static final String LOG_CHANNEL = "log-channel";
     private static final String CLEAR_LOG_CHANNEL = "clear-log-channel";
+    private static final String DELETE_DATA = "delete-data";
 
     @Override
     public String getName() {
@@ -66,7 +70,8 @@ public class ConfigCommand implements ISlashCommand {
                                 "channel",
                                 "Salon de logs",
                                 true).setChannelTypes(ConfigurationChannelTypes.guildMessageChannels())),
-                new SubcommandData(CLEAR_LOG_CHANNEL, "Supprime le salon de logs configuré"));
+                new SubcommandData(CLEAR_LOG_CHANNEL, "Supprime le salon de logs configuré"),
+                new SubcommandData(DELETE_DATA, "Supprime définitivement les données du serveur"));
     }
 
     @Override
@@ -99,12 +104,21 @@ public class ConfigCommand implements ISlashCommand {
                         member.getId()).message());
                 case CLEAR_LOG_CHANNEL -> reply(event, service.setLogChannel(
                         event.getGuild(), null, member.getId()).message());
+                case DELETE_DATA -> askDeletionConfirmation(event);
                 default -> reply(event, ServerLocales.text(event.getGuild(), "config.unknown-action"));
             }
         } catch (RuntimeException exception) {
             logger.error("Configuration indisponible pour le serveur {}", event.getGuild().getId(), exception);
             reply(event, ServerLocales.text(event.getGuild(), "config.unavailable-retry"));
         }
+    }
+
+    private void askDeletionConfirmation(SlashCommandInteractionEvent event) {
+        ServerLocale locale = ServerLocales.of(event.getGuild());
+        event.reply(Messages.get(locale, "delete-data.confirm"))
+                .addComponents(DataDeletionMessages.buttons(locale))
+                .setEphemeral(true)
+                .queue();
     }
 
     private void showDashboard(SlashCommandInteractionEvent event, ModuleConfigurationService service) {

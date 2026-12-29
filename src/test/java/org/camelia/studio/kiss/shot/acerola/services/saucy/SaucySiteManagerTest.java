@@ -99,8 +99,8 @@ class SaucySiteManagerTest {
 
             assertEquals(List.of(response), responses);
             assertEquals(true, logs.contains(Level.INFO, "Starting saucy processing for 3 matched link(s)"));
-            assertEquals(true, logs.contains(Level.INFO, "Ignoring saucy match empty-optional for site site: no response"));
-            assertEquals(true, logs.contains(Level.INFO, "Ignoring saucy match empty-response for site site: empty response"));
+            assertEquals(true, logs.contains(Level.INFO, "Ignoring saucy match for site site: no response"));
+            assertEquals(true, logs.contains(Level.INFO, "Ignoring saucy match for site site: empty response"));
         } finally {
             logs.close();
         }

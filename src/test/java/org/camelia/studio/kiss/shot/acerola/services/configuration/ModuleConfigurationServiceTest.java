@@ -224,6 +224,40 @@ class ModuleConfigurationServiceTest {
                 .formatted(status, suspensionReason == null ? "null" : "\"" + suspensionReason + "\"");
     }
 
+    @Test
+    void duringAnOutageSafeModulesKeepTheirLastConfigurationAndSanctionsStop() {
+        String musicPath = "/servers/" + GUILD_ID + "/modules/MUSIC";
+        server.respond("GET", musicPath, 200, module("ACTIVE", null).replace("ANTI_RAID", "MUSIC"));
+        server.respond("GET", MODULE_PATH, 200, module("ACTIVE", null));
+        assertTrue(service.activeConfiguration(guild, ModuleType.MUSIC).isPresent());
+        assertTrue(service.activeConfiguration(guild, ModuleType.ANTI_RAID).isPresent());
+
+        server.respond("GET", musicPath, 500, "{}");
+        server.respond("GET", MODULE_PATH, 500, "{}");
+        clock.advance(Duration.ofSeconds(31));
+
+        assertTrue(service.activeConfiguration(guild, ModuleType.MUSIC).isPresent());
+        int calls = server.requests("GET").size();
+        assertTrue(service.activeConfiguration(guild, ModuleType.ANTI_RAID).isEmpty());
+        assertEquals(calls, server.requests("GET").size(), "Pas de nouvel appel juste après un échec.");
+
+        server.respond("GET", MODULE_PATH, 200, module("ACTIVE", null));
+        clock.advance(Duration.ofSeconds(11));
+        assertTrue(service.activeConfiguration(guild, ModuleType.ANTI_RAID).isPresent());
+    }
+
+    @Test
+    void frequentEventsDoNotKeepAStaleConfigurationAlive() {
+        server.respond("GET", MODULE_PATH, 200, module("ACTIVE", null));
+        service.activeConfiguration(guild, ModuleType.ANTI_RAID);
+        server.respond("GET", MODULE_PATH, 200, module("DISABLED", null));
+
+        clock.advance(Duration.ofSeconds(20));
+        assertTrue(service.activeConfiguration(guild, ModuleType.ANTI_RAID).isPresent());
+        clock.advance(Duration.ofSeconds(20));
+        assertTrue(service.activeConfiguration(guild, ModuleType.ANTI_RAID).isEmpty());
+    }
+
     private static class StubValidator extends ModuleConfigurationValidator {
         private ModuleValidationResult result = ModuleValidationResult.success();
 

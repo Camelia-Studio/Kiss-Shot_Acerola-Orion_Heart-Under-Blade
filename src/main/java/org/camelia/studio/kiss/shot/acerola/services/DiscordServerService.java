@@ -45,6 +45,14 @@ public class DiscordServerService {
         return api.reset(discordId, actorId);
     }
 
+    public void erase(String discordId, String actorId) {
+        api.erase(discordId, actorId);
+    }
+
+    public int retentionDays() {
+        return api.retentionDays();
+    }
+
     public void markLeft(String discordId) {
         ServerLocales.forget(discordId);
         api.markLeft(discordId);

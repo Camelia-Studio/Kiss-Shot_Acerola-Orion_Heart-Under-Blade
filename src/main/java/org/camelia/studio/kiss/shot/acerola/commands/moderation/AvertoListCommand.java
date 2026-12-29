@@ -103,17 +103,12 @@ public class AvertoListCommand implements ISlashCommand {
             if (count > 10) {
                 break;
             }
-            // On récupère le membre Discord de l'utilisateur
-            Member discordUser = event.getGuild().getMemberById(averto.userId());
-            Member moderator = event.getGuild().getMemberById(averto.moderatorId());
+            // Des mentions : Discord les affiche même quand le membre n'est pas en cache, ou a quitté le serveur.
             embedBuilder.addField(
                     Messages.get(locale, "averto.list.entry", averto.id()),
-                    (discordUser != null
-                            ? Messages.get(locale, "averto.list.user", discordUser.getAsMention()) + "\n" : "") +
+                    Messages.get(locale, "averto.list.user", "<@" + averto.userId() + ">") + "\n" +
                             Messages.get(locale, "averto.list.reason", averto.reason()) + "\n" +
-                            (moderator != null
-                                    ? Messages.get(locale, "averto.list.moderator", moderator.getAsMention()) : "")
-                            + "\n" +
+                            Messages.get(locale, "averto.list.moderator", "<@" + averto.moderatorId() + ">") + "\n" +
                             Messages.get(locale, "averto.list.date",
                                     "<t:" + averto.createdAt().getEpochSecond() + ":f>") + "\n" +
                             Messages.get(locale, "averto.list.proof", averto.file() != null

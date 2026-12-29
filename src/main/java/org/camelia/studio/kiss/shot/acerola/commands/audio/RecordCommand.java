@@ -105,7 +105,8 @@ public class RecordCommand implements ISlashCommand {
                     member,
                     mode);
             event.getHook().editOriginal(Messages.get(
-                            locale, "record.started", channel.getName(), member.getAsMention(), label(locale, mode)))
+                            locale, "record.started", channel.getName(), member.getAsMention(), label(locale, mode),
+                            recordingService.maxDuration().toMinutes()))
                     .queue();
         } catch (Exception e) {
             event.getHook().editOriginal(Messages.get(locale, "record.start-failed", reason(locale, e))).queue();
@@ -121,7 +122,8 @@ public class RecordCommand implements ISlashCommand {
             String message = Messages.get(locale, "record.finished", result.channelName(),
                     label(locale, result.mode()), RecordingService.formatDuration(result.duration()));
             RecordingDiscordUploader.upload(outcome.outputChannel(), result, message, failure ->
-                    event.getHook().editOriginal(Messages.get(locale, "record.upload-failed", failure.getMessage()))
+                    event.getHook().editOriginal(Messages.get(locale, "record.upload-failed",
+                                    failure.getMessage(), recordingService.failedRetention().toHours()))
                             .queue());
         } catch (Exception e) {
             event.getHook().editOriginal(Messages.get(locale, "record.stop-failed", reason(locale, e))).queue();

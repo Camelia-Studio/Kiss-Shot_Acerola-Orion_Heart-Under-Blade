@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -30,20 +31,19 @@ public final class RecordingDiscordUploader {
                 .filter(file -> isUploadable(channel, file))
                 .toList();
 
+        // Un fichier qui n'a pas pu partir reste sur le disque jusqu'au nettoyage.
+        boolean complete = uploadableFiles.size() == result.files().size();
+
         if (uploadableFiles.isEmpty()) {
             String emptyMessage = ServerLocales.text(channel.getGuild(),
                     result.files().isEmpty() ? "record.no-file" : "record.all-too-large");
-            channel.sendMessage(message + "\n" + emptyMessage).queue(
-                    success -> result.deleteFilesQuietly(),
-                    failure -> {
-                        result.deleteFilesQuietly();
-                        failureHandler.accept(failure);
-                    });
+            channel.sendMessage(message + "\n" + emptyMessage).queue(null, failureHandler);
             return;
         }
 
         List<List<RecordingArtifact>> batches = batches(uploadableFiles);
         AtomicInteger remaining = new AtomicInteger(batches.size());
+        AtomicBoolean failed = new AtomicBoolean(!complete);
 
         for (int i = 0; i < batches.size(); i++) {
             List<FileUpload> uploads = batches.get(i)
@@ -53,9 +53,10 @@ public final class RecordingDiscordUploader {
             String content = i == 0 ? message : ServerLocales.text(channel.getGuild(), "record.continued");
 
             channel.sendFiles(uploads).addContent(content).queue(
-                    success -> closeUploads(uploads, result, remaining),
+                    success -> closeUploads(uploads, result, remaining, failed),
                     failure -> {
-                        closeUploads(uploads, result, remaining);
+                        failed.set(true);
+                        closeUploads(uploads, result, remaining, failed);
                         failureHandler.accept(failure);
                     });
         }
@@ -74,7 +75,7 @@ public final class RecordingDiscordUploader {
                     .queue();
             return false;
         } catch (IOException e) {
-            logger.warn("Impossible de vérifier la taille de {}", file.path(), e);
+            logger.warn("Impossible de vérifier la taille d'un enregistrement ({})", e.getClass().getSimpleName());
             return true;
         }
     }
@@ -90,15 +91,16 @@ public final class RecordingDiscordUploader {
     private static void closeUploads(
             List<FileUpload> uploads,
             RecordingStopResult result,
-            AtomicInteger remaining) {
+            AtomicInteger remaining,
+            AtomicBoolean failed) {
         for (FileUpload upload : uploads) {
             try {
                 upload.close();
             } catch (IOException e) {
-                logger.warn("Impossible de fermer l'upload Discord {}", upload.getName(), e);
+                logger.warn("Impossible de fermer un upload Discord", e);
             }
         }
-        if (remaining.decrementAndGet() == 0) {
+        if (remaining.decrementAndGet() == 0 && !failed.get()) {
             result.deleteFilesQuietly();
         }
     }
