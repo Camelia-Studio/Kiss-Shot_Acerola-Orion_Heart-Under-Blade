@@ -9,6 +9,7 @@ import org.camelia.studio.kiss.shot.acerola.audio.GuildMusicManager;
 import org.camelia.studio.kiss.shot.acerola.audio.PlayerManager;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 
@@ -56,13 +57,13 @@ public class QueueCommand implements ISlashCommand {
         }
 
         if (page < 1) {
-            event.getHook().editOriginal("La page doit être supérieure à 0.").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.page-positive")).queue();
             return;
         }
 
         AudioManager audioManager = event.getGuild().getAudioManager();
         if (!audioManager.isConnected()) {
-            event.getHook().editOriginal("Je ne suis pas connecté à un canal vocal !").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-connected")).queue();
             return;
         }
 
@@ -71,12 +72,12 @@ public class QueueCommand implements ISlashCommand {
         Queue<AudioTrack> queue = musicManager.scheduler.getQueue();
 
         if (queue.isEmpty()) {
-            event.getHook().editOriginal("La file d'attente est vide.").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.empty")).queue();
             return;
         }
 
         EmbedBuilder embed = new EmbedBuilder();
-        embed.setTitle("🎵 File d'attente");
+        embed.setTitle(ServerLocales.text(event.getGuild(), "music.queue.title"));
         embed.setColor(Color.BLUE);
 
         // Calculer le nombre total de pages
@@ -86,13 +87,13 @@ public class QueueCommand implements ISlashCommand {
 
         // Vérifier que la page demandée est valide
         if (page < 1 || page > totalPages) {
-            event.getHook().editOriginal("❌ Page invalide ! (1-" + totalPages + ")").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.invalid-page", totalPages)).queue();
             return;
         }
 
         // Afficher la file d'attente pour la page demandée
         if (queue.isEmpty()) {
-            embed.setDescription("Aucune musique dans la file d'attente");
+            embed.setDescription(ServerLocales.text(event.getGuild(), "music.empty"));
         } else {
             List<AudioTrack> trackList = new ArrayList<>(queue);
             int startIndex = (page - 1) * TRACKS_PER_PAGE;
@@ -113,7 +114,7 @@ public class QueueCommand implements ISlashCommand {
         }
 
         long totalDuration = queue.stream().mapToLong(AudioTrack::getDuration).sum();
-        embed.setFooter(String.format("Page %d/%d • %d musiques • Durée totale: %s",
+        embed.setFooter(ServerLocales.text(event.getGuild(), "music.queue.footer",
                 page, totalPages, queue.size(), formatTime(totalDuration)));
 
         event.getHook().editOriginalEmbeds(embed.build()).queue();

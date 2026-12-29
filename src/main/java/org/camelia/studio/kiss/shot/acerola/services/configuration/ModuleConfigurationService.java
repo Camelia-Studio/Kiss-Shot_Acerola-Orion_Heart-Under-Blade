@@ -8,6 +8,9 @@ import org.camelia.studio.kiss.shot.acerola.api.ServerApi;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleStatus;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,6 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 public class ModuleConfigurationService {
     private static final Logger logger = LoggerFactory.getLogger(ModuleConfigurationService.class);
@@ -37,6 +41,7 @@ public class ModuleConfigurationService {
     private final ServerApi serverApi;
     private final ModuleConfigurationValidator validator;
     private final Clock clock;
+    private final Function<Guild, ServerLocale> locales;
     private final Map<CacheKey, CachedConfiguration> cache = new ConcurrentHashMap<>();
 
     public static synchronized ModuleConfigurationService getInstance() {
@@ -46,7 +51,8 @@ public class ModuleConfigurationService {
                     new ModuleApi(client),
                     new ServerApi(client),
                     new ModuleConfigurationValidator(),
-                    Clock.systemUTC());
+                    Clock.systemUTC(),
+                    ServerLocales::of);
         }
         return instance;
     }
@@ -57,36 +63,46 @@ public class ModuleConfigurationService {
             ModuleConfigurationValidator validator,
             Clock clock
     ) {
+        this(moduleApi, serverApi, validator, clock, guild -> ServerLocale.FRENCH);
+    }
+
+    private ModuleConfigurationService(
+            ModuleApi moduleApi,
+            ServerApi serverApi,
+            ModuleConfigurationValidator validator,
+            Clock clock,
+            Function<Guild, ServerLocale> locales
+    ) {
         this.moduleApi = moduleApi;
         this.serverApi = serverApi;
         this.validator = validator;
         this.clock = clock;
+        this.locales = locales;
     }
 
     public ModuleAccessResult checkAccess(Guild guild, ModuleType module) {
         Optional<ModuleConfiguration> resolved = resolve(guild, module);
         if (resolved.isEmpty()) {
-            return ModuleAccessResult.denied(
-                    "La configuration de ce serveur est temporairement indisponible.",
-                    null);
+            return ModuleAccessResult.denied(text(guild, "config.access.unavailable"), null);
         }
 
         ModuleConfiguration configuration = resolved.get();
         return switch (configuration.status()) {
             case ACTIVE -> ModuleAccessResult.allowed(configuration);
-            case DISABLED -> ModuleAccessResult.denied(
-                    "Ce module est désactivé. Un administrateur peut l'activer avec `/config`.",
-                    configuration);
+            case DISABLED -> ModuleAccessResult.denied(text(guild, "config.access.disabled"), configuration);
             case SUSPENDED -> ModuleAccessResult.denied(
-                    "Ce module est suspendu : " + configuration.suspensionReason()
-                            + ". Un administrateur peut corriger la configuration puis la revalider avec `/config`.",
+                    text(guild, "config.access.suspended", configuration.suspensionReason()),
                     configuration);
         };
     }
 
+    /** Sans passer par {@link #checkAccess} : les événements d'un module inactif n'ont aucun texte à rédiger. */
     public Optional<ModuleConfiguration> activeConfiguration(Guild guild, ModuleType module) {
-        ModuleAccessResult result = checkAccess(guild, module);
-        return result.allowed() ? Optional.of(result.configuration()) : Optional.empty();
+        return resolve(guild, module).filter(configuration -> configuration.status() == ModuleStatus.ACTIVE);
+    }
+
+    private String text(Guild guild, String key, Object... arguments) {
+        return Messages.get(locales.apply(guild), key, arguments);
     }
 
     public synchronized List<ModuleConfiguration> list(Guild guild) {
@@ -121,27 +137,28 @@ public class ModuleConfigurationService {
     ) {
         ModuleConfiguration current = loadFresh(guild, module).orElse(null);
         if (current == null) {
-            return ConfigurationOperationResult.failure("Configuration de module introuvable.");
+            return ConfigurationOperationResult.failure(text(guild, "config.not-found"));
         }
 
         ModuleConfiguration candidate = settings.applyTo(current);
 
         ModuleValidationResult validation = validator.validate(guild, candidate);
         if (!validation.valid()) {
-            return ConfigurationOperationResult.failure("Activation refusée : " + validation.reason() + ".");
+            return ConfigurationOperationResult.failure(
+                    text(guild, "config.activation-refused", validation.reason()));
         }
 
         ModuleConfiguration active;
         try {
             active = moduleApi.configure(guild.getId(), module, settings, ModuleStatus.ACTIVE, null, actorId);
         } catch (ApiException exception) {
-            return rejected("Activation refusée : ", exception);
+            return rejected(guild, "config.activation-rejected", exception);
         }
         if (sharedConfigurationChanged(current, candidate)) {
             evictGuild(guild.getId());
         }
         putInCache(guild.getId(), active);
-        return ConfigurationOperationResult.success("Le module est maintenant actif.");
+        return ConfigurationOperationResult.success(text(guild, "config.activated"));
     }
 
     public synchronized ConfigurationOperationResult configure(
@@ -152,7 +169,7 @@ public class ModuleConfigurationService {
     ) {
         ModuleConfiguration current = loadFresh(guild, module).orElse(null);
         if (current == null) {
-            return ConfigurationOperationResult.failure("Configuration de module introuvable.");
+            return ConfigurationOperationResult.failure(text(guild, "config.not-found"));
         }
 
         ModuleConfiguration candidate = settings.applyTo(current);
@@ -170,7 +187,7 @@ public class ModuleConfigurationService {
         try {
             configured = moduleApi.configure(guild.getId(), module, settings, status, suspensionReason, actorId);
         } catch (ApiException exception) {
-            return rejected("Configuration refusée : ", exception);
+            return rejected(guild, "config.configuration-rejected", exception);
         }
         if (sharedConfigurationChanged(current, candidate)) {
             evictGuild(guild.getId());
@@ -179,17 +196,13 @@ public class ModuleConfigurationService {
 
         if (suspendedByChange) {
             return ConfigurationOperationResult.success(
-                    "Les réglages sont enregistrés. Le module a été suspendu : "
-                            + configured.suspensionReason() + ".");
+                    text(guild, "config.saved-suspended", configured.suspensionReason()));
         }
         return switch (configured.status()) {
-            case ACTIVE -> ConfigurationOperationResult.success(
-                    "Les réglages sont enregistrés. Le module reste actif.");
-            case DISABLED -> ConfigurationOperationResult.success(
-                    "Les réglages sont enregistrés. Le module reste désactivé.");
+            case ACTIVE -> ConfigurationOperationResult.success(text(guild, "config.saved-active"));
+            case DISABLED -> ConfigurationOperationResult.success(text(guild, "config.saved-disabled"));
             case SUSPENDED -> ConfigurationOperationResult.success(
-                    "Les réglages sont enregistrés. Le module reste suspendu : "
-                            + configured.suspensionReason() + ". Relancez sa validation.");
+                    text(guild, "config.saved-still-suspended", configured.suspensionReason()));
         };
     }
 
@@ -199,13 +212,12 @@ public class ModuleConfigurationService {
             String actorId
     ) {
         if (loadFresh(guild, module).isEmpty()) {
-            return ConfigurationOperationResult.failure("Configuration de module introuvable.");
+            return ConfigurationOperationResult.failure(text(guild, "config.not-found"));
         }
         ModuleConfiguration disabled = moduleApi.changeStatus(
                 guild.getId(), module, ModuleStatus.DISABLED, null, actorId);
         putInCache(guild.getId(), disabled);
-        return ConfigurationOperationResult.success(
-                "Le module est désactivé. Ses réglages sont conservés.");
+        return ConfigurationOperationResult.success(text(guild, "config.disabled-done"));
     }
 
     public synchronized ConfigurationOperationResult revalidate(
@@ -215,11 +227,10 @@ public class ModuleConfigurationService {
     ) {
         ModuleConfiguration current = loadFresh(guild, module).orElse(null);
         if (current == null) {
-            return ConfigurationOperationResult.failure("Configuration de module introuvable.");
+            return ConfigurationOperationResult.failure(text(guild, "config.not-found"));
         }
         if (current.status() == ModuleStatus.DISABLED) {
-            return ConfigurationOperationResult.failure(
-                    "Le module est désactivé. Utilisez l'action d'activation.");
+            return ConfigurationOperationResult.failure(text(guild, "config.disabled-use-activate"));
         }
 
         ModuleValidationResult validation = validator.validate(guild, current);
@@ -227,17 +238,18 @@ public class ModuleConfigurationService {
             current = moduleApi.changeStatus(
                     guild.getId(), module, ModuleStatus.SUSPENDED, validation.reason(), SYSTEM_ACTOR);
             putInCache(guild.getId(), current);
-            return ConfigurationOperationResult.failure("Validation échouée : " + validation.reason() + ".");
+            return ConfigurationOperationResult.failure(
+                    text(guild, "config.revalidation-failed", validation.reason()));
         }
 
         ModuleConfiguration active;
         try {
             active = moduleApi.changeStatus(guild.getId(), module, ModuleStatus.ACTIVE, null, actorId);
         } catch (ApiException exception) {
-            return rejected("Validation échouée : ", exception);
+            return rejected(guild, "config.revalidation-rejected", exception);
         }
         putInCache(guild.getId(), active);
-        return ConfigurationOperationResult.success("Le module est valide et actif.");
+        return ConfigurationOperationResult.success(text(guild, "config.valid-active"));
     }
 
     public synchronized ConfigurationOperationResult setLogChannel(
@@ -253,13 +265,12 @@ public class ModuleConfigurationService {
         try {
             serverApi.setLogChannel(guild.getId(), channelId, actorId);
         } catch (ApiException exception) {
-            return rejected("", exception);
+            return rejected(guild, null, exception);
         }
         evictGuild(guild.getId());
         list(guild);
-        return ConfigurationOperationResult.success(channelId == null
-                ? "Le salon de logs a été supprimé. Les modules qui en dépendent ont été suspendus."
-                : "Le salon de logs a été mis à jour.");
+        return ConfigurationOperationResult.success(
+                text(guild, channelId == null ? "config.log-removed" : "config.log-updated"));
     }
 
     /**
@@ -341,11 +352,12 @@ public class ModuleConfigurationService {
      * Une requête refusée par l'API (422) devient un échec présentable à l'administrateur ;
      * toute autre erreur reste une indisponibilité et remonte.
      */
-    private ConfigurationOperationResult rejected(String prefix, ApiException exception) {
+    private ConfigurationOperationResult rejected(Guild guild, String key, ApiException exception) {
         if (!exception.isInvalidRequest()) {
             throw exception;
         }
-        return ConfigurationOperationResult.failure(prefix + exception.describe());
+        return ConfigurationOperationResult.failure(
+                key == null ? exception.describe() : text(guild, key, exception.describe()));
     }
 
     private ModuleConfiguration cached(String guildId, ModuleType module) {

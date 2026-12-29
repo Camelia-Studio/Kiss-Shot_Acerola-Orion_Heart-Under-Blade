@@ -16,6 +16,7 @@ import java.util.Optional;
 import org.camelia.studio.kiss.shot.acerola.audio.PlayerManager;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingService;
 import org.camelia.studio.kiss.shot.acerola.utils.UrlSafetyValidator;
 
@@ -47,7 +48,7 @@ public class PlayCommand implements ISlashCommand {
         String url = event.getOption("url").getAsString();
 
         if (!UrlSafetyValidator.isSafePublicUrl(url)) {
-            event.getHook().editOriginal("Cette URL n'est pas autorisée.").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.url-refused")).queue();
             return;
         }
 
@@ -55,7 +56,7 @@ public class PlayCommand implements ISlashCommand {
         GuildVoiceState voiceState = member.getVoiceState();
 
         if (!voiceState.inAudioChannel()) {
-            event.getHook().editOriginal("Vous devez être connecté à un salon vocal pour utiliser cette commande !")
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-in-voice"))
                     .queue();
             return;
         }
@@ -65,7 +66,7 @@ public class PlayCommand implements ISlashCommand {
 
         if (recordingService.hasActiveRecording(event.getGuild().getIdLong())
                 && !recordingService.isRecordingChannel(event.getGuild().getIdLong(), voiceState.getChannel().getIdLong())) {
-            event.getHook().editOriginal("Un enregistrement est en cours dans un autre salon vocal, je ne peux pas changer de salon.")
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.other-recording"))
                     .queue();
             return;
         }
@@ -74,7 +75,7 @@ public class PlayCommand implements ISlashCommand {
             audioManager.openAudioConnection(voiceState.getChannel());
             PlayerManager.getInstance().getMusicManager(event.getGuild()).audioPlayer.setVolume(25);
         } else if (member.getVoiceState().getChannel() != audioManager.getConnectedChannel()) {
-            event.getHook().editOriginal("Vous devez être dans le même salon vocal que moi pour utiliser cette commande !")
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-same-channel"))
                     .queue();
             return;
         }
@@ -97,6 +98,6 @@ public class PlayCommand implements ISlashCommand {
         });
 
         PlayerManager.getInstance().loadAndPlay(event.getChannel().asGuildMessageChannel(), url);
-        event.getHook().editOriginal("Chargement du fichier audio en cours...").queue();
+        event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.loading")).queue();
     }
 }

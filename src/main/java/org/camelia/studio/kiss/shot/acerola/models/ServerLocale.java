@@ -3,18 +3,25 @@ package org.camelia.studio.kiss.shot.acerola.models;
 import net.dv8tion.jda.api.interactions.DiscordLocale;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Langues dans lesquelles le bot peut s'adresser à un serveur. Le français sert de repli.
  */
 public enum ServerLocale {
-    FRENCH("fr"),
-    ENGLISH("en");
+    FRENCH("fr", DiscordLocale.FRENCH),
+    ENGLISH("en", DiscordLocale.ENGLISH_US, DiscordLocale.ENGLISH_UK);
 
     private final String code;
+    private final List<DiscordLocale> discordLocales;
 
-    ServerLocale(String code) {
+    ServerLocale(String code, DiscordLocale... discordLocales) {
         this.code = code;
+        this.discordLocales = List.of(discordLocales);
+    }
+
+    public List<DiscordLocale> discordLocales() {
+        return discordLocales;
     }
 
     public String code() {
@@ -29,7 +36,10 @@ public enum ServerLocale {
     }
 
     public static ServerLocale fromDiscord(DiscordLocale locale) {
-        return locale == DiscordLocale.ENGLISH_US || locale == DiscordLocale.ENGLISH_UK ? ENGLISH : FRENCH;
+        return Arrays.stream(values())
+                .filter(value -> value.discordLocales.contains(locale))
+                .findFirst()
+                .orElse(FRENCH);
     }
 
     /**

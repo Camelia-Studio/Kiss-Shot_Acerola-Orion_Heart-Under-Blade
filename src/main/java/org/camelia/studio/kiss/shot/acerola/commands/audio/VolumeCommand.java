@@ -4,6 +4,7 @@ import org.camelia.studio.kiss.shot.acerola.audio.GuildMusicManager;
 import org.camelia.studio.kiss.shot.acerola.audio.PlayerManager;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 
 import net.dv8tion.jda.api.entities.GuildVoiceState;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
@@ -44,18 +45,18 @@ public class VolumeCommand implements ISlashCommand {
 
         GuildVoiceState voiceState = event.getMember().getVoiceState();
         if (!voiceState.inAudioChannel()) {
-            event.reply("Vous devez être dans un canal vocal pour utiliser cette commande !").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-in-voice")).queue();
             return;
         }
 
         AudioManager audioManager = event.getGuild().getAudioManager();
         if (!audioManager.isConnected()) {
-            event.getHook().editOriginal("Je ne suis pas connecté à un canal vocal !").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-connected")).queue();
             return;
         }
 
         if (voiceState.getChannel() != audioManager.getConnectedChannel()) {
-            event.getHook().editOriginal("Vous devez être dans le même canal vocal que moi !").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-same-channel")).queue();
             return;
         }
 
@@ -65,6 +66,6 @@ public class VolumeCommand implements ISlashCommand {
 
         musicManager.audioPlayer.setVolume(volume);
 
-        event.getHook().editOriginal("Le volume a été changé à " + volume + "%").queue();
+        event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.volume", volume)).queue();
     }
 }

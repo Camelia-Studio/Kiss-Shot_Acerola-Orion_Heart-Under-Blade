@@ -10,6 +10,7 @@ import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingService;
 
 import java.util.List;
@@ -88,7 +89,7 @@ public class PlayerManager {
             public void trackLoaded(AudioTrack track) {
                 withCurrentManager(channel.getGuild(), musicManager, () -> {
                     musicManager.scheduler.queue(track);
-                    channel.sendMessage("Ajout à la file d'attente: `" + track.getInfo().title + "`")
+                    channel.sendMessage(ServerLocales.text(channel.getGuild(), "music.added", track.getInfo().title))
                             .setAllowedMentions(List.of())
                             .queue();
                 });
@@ -99,8 +100,8 @@ public class PlayerManager {
                 withCurrentManager(channel.getGuild(), musicManager, () -> {
                     List<AudioTrack> tracks = playlist.getTracks();
                     channel.sendMessage(
-                            "Ajout à la file d'attente: `" + playlist.getName() + "` - "
-                                    + tracks.size() + " musiques.")
+                            ServerLocales.text(channel.getGuild(), "music.added-playlist",
+                                    playlist.getName(), tracks.size()))
                             .setAllowedMentions(List.of())
                             .queue();
                     for (AudioTrack track : tracks) {
@@ -114,7 +115,7 @@ public class PlayerManager {
                 withCurrentManager(
                         channel.getGuild(),
                         musicManager,
-                        () -> channel.sendMessage("Aucun résultat trouvé pour: " + url)
+                        () -> channel.sendMessage(ServerLocales.text(channel.getGuild(), "music.no-match", url))
                                 .setAllowedMentions(List.of())
                                 .queue());
             }
@@ -124,7 +125,7 @@ public class PlayerManager {
                 withCurrentManager(
                         channel.getGuild(),
                         musicManager,
-                        () -> channel.sendMessage("Erreur lors du chargement: " + e.getMessage())
+                        () -> channel.sendMessage(ServerLocales.text(channel.getGuild(), "music.load-error", e.getMessage()))
                                 .setAllowedMentions(List.of())
                                 .queue());
             }

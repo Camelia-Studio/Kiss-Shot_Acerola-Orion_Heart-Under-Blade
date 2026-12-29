@@ -2,6 +2,7 @@ package org.camelia.studio.kiss.shot.acerola.services.recording;
 
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.utils.FileUpload;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,9 +31,8 @@ public final class RecordingDiscordUploader {
                 .toList();
 
         if (uploadableFiles.isEmpty()) {
-            String emptyMessage = result.files().isEmpty()
-                    ? "Aucun fichier audio n'a été généré."
-                    : "Aucun fichier audio ne respecte la limite d'upload Discord.";
+            String emptyMessage = ServerLocales.text(channel.getGuild(),
+                    result.files().isEmpty() ? "record.no-file" : "record.all-too-large");
             channel.sendMessage(message + "\n" + emptyMessage).queue(
                     success -> result.deleteFilesQuietly(),
                     failure -> {
@@ -50,7 +50,7 @@ public final class RecordingDiscordUploader {
                     .stream()
                     .map(file -> FileUpload.fromData(file.path(), file.fileName()))
                     .toList();
-            String content = i == 0 ? message : "Suite de l'enregistrement.";
+            String content = i == 0 ? message : ServerLocales.text(channel.getGuild(), "record.continued");
 
             channel.sendFiles(uploads).addContent(content).queue(
                     success -> closeUploads(uploads, result, remaining),
@@ -69,8 +69,8 @@ public final class RecordingDiscordUploader {
                 return true;
             }
             channel.sendMessage(
-                    "Le fichier `%s` dépasse la limite Discord de %d Mo après encodage MP3."
-                            .formatted(file.fileName(), maxFileSize / 1024 / 1024))
+                    ServerLocales.text(channel.getGuild(), "record.file-too-large",
+                            file.fileName(), maxFileSize / 1024 / 1024))
                     .queue();
             return false;
         } catch (IOException e) {

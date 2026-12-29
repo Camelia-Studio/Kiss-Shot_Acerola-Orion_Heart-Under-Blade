@@ -16,6 +16,9 @@ import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.utils.data.DataObject;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.camelia.studio.kiss.shot.acerola.utils.URLFileReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,35 +77,36 @@ public class MsgSendCommand implements ISlashCommand {
     @Override
     public void execute(SlashCommandInteractionEvent event) {
         if (!event.isFromGuild() || event.getGuild() == null) {
-            event.reply("Cette commande ne peut être utilisée que sur un serveur !")
+            event.reply(ServerLocales.text(null, "msg.guild-only"))
                     .setEphemeral(true)
                     .queue();
             return;
         }
 
+        ServerLocale locale = ServerLocales.of(event.getGuild());
         GuildChannelUnion selectedChannel = Objects.requireNonNull(event.getOption("channel")).getAsChannel();
         OptionMapping message = event.getOption("message");
         OptionMapping attachment = event.getOption("attachment");
         if (message == null && attachment == null) {
-            event.reply("Vous devez spécifier un message ou un embed à envoyer !")
+            event.reply(Messages.get(locale, "msg.send.nothing"))
                     .setEphemeral(true)
                     .queue();
             return;
         }
         if (selectedChannel.getGuild().getIdLong() != event.getGuild().getIdLong()) {
-            event.reply("Le salon doit appartenir au serveur courant.").setEphemeral(true).queue();
+            event.reply(Messages.get(locale, "msg.wrong-server")).setEphemeral(true).queue();
             return;
         }
 
         GuildMessageChannel channel = selectedChannel.asGuildMessageChannel();
         if (!hasChannelSendPermission(event.getMember(), channel)) {
-            event.reply("Vous ne possédez pas les permissions nécessaires dans ce salon.")
+            event.reply(Messages.get(locale, "msg.member-permission"))
                     .setEphemeral(true)
                     .queue();
             return;
         }
         if (!hasBotPermissions(event.getGuild().getSelfMember(), channel, attachment != null, false)) {
-            event.reply("Je ne possède pas les permissions nécessaires dans ce salon.")
+            event.reply(Messages.get(locale, "msg.bot-permission"))
                     .setEphemeral(true)
                     .queue();
             return;
@@ -119,15 +123,15 @@ public class MsgSendCommand implements ISlashCommand {
             }
             action.setAllowedMentions(allowedMentionsFor(event.getMember(), channel));
             action.queue(
-                    success -> event.getHook().editOriginal("Message envoyé !").queue(),
+                    success -> event.getHook().editOriginal(Messages.get(locale, "msg.sent")).queue(),
                     error -> {
                         logger.error("Erreur lors de l'envoi du message", error);
-                        event.getHook().editOriginal("Erreur lors de l'envoi du message : " + error.getMessage())
+                        event.getHook().editOriginal(Messages.get(locale, "msg.send.failed", error.getMessage()))
                                 .queue();
                     });
         } catch (Exception exception) {
             logger.error("Erreur lors de l'envoi du message", exception);
-            event.getHook().editOriginal("Erreur lors de l'envoi du message : " + exception.getMessage()).queue();
+            event.getHook().editOriginal(Messages.get(locale, "msg.send.failed", exception.getMessage())).queue();
         }
     }
 

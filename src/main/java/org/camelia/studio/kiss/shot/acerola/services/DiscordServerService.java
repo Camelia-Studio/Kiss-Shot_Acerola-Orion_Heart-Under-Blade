@@ -36,7 +36,9 @@ public class DiscordServerService {
     }
 
     public DiscordServer changeLocale(String discordId, ServerLocale locale, String actorId) {
-        return api.changeLocale(discordId, locale, actorId);
+        DiscordServer server = api.changeLocale(discordId, locale, actorId);
+        ServerLocales.remember(discordId, locale);
+        return server;
     }
 
     public DiscordServer reset(String discordId, String actorId) {
@@ -44,6 +46,7 @@ public class DiscordServerService {
     }
 
     public void markLeft(String discordId) {
+        ServerLocales.forget(discordId);
         api.markLeft(discordId);
     }
 

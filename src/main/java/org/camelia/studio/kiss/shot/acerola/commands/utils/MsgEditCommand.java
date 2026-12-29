@@ -15,6 +15,9 @@ import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.utils.data.DataObject;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.camelia.studio.kiss.shot.acerola.utils.URLFileReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,30 +75,31 @@ public class MsgEditCommand implements ISlashCommand {
     @Override
     public void execute(SlashCommandInteractionEvent event) {
         if (!event.isFromGuild() || event.getGuild() == null) {
-            event.reply("Cette commande ne peut être utilisée que sur un serveur !")
+            event.reply(ServerLocales.text(null, "msg.guild-only"))
                     .setEphemeral(true)
                     .queue();
             return;
         }
 
+        ServerLocale locale = ServerLocales.of(event.getGuild());
         String messageId = Objects.requireNonNull(event.getOption("message_id")).getAsString();
         GuildChannelUnion selectedChannel = Objects.requireNonNull(event.getOption("channel")).getAsChannel();
         OptionMapping message = event.getOption("message");
         OptionMapping attachment = event.getOption("attachment");
         if (message == null && attachment == null) {
-            event.reply("Vous devez spécifier un message ou un embed à modifier !")
+            event.reply(Messages.get(locale, "msg.edit.nothing"))
                     .setEphemeral(true)
                     .queue();
             return;
         }
         if (selectedChannel.getGuild().getIdLong() != event.getGuild().getIdLong()) {
-            event.reply("Le salon doit appartenir au serveur courant.").setEphemeral(true).queue();
+            event.reply(Messages.get(locale, "msg.wrong-server")).setEphemeral(true).queue();
             return;
         }
 
         GuildMessageChannel channel = selectedChannel.asGuildMessageChannel();
         if (!MsgSendCommand.hasChannelManagePermission(event.getMember(), channel)) {
-            event.reply("Vous ne possédez pas les permissions nécessaires dans ce salon.")
+            event.reply(Messages.get(locale, "msg.member-permission"))
                     .setEphemeral(true)
                     .queue();
             return;
@@ -105,7 +109,7 @@ public class MsgEditCommand implements ISlashCommand {
                 channel,
                 attachment != null,
                 true)) {
-            event.reply("Je ne possède pas les permissions nécessaires dans ce salon.")
+            event.reply(Messages.get(locale, "msg.bot-permission"))
                     .setEphemeral(true)
                     .queue();
             return;
@@ -115,11 +119,11 @@ public class MsgEditCommand implements ISlashCommand {
         try {
             MessageEmbed embed = attachment == null ? null : embedFrom(attachment);
             channel.retrieveMessageById(messageId).queue(
-                    found -> editMessage(event, found, message, embed),
-                    error -> event.getHook().editOriginal("Impossible de trouver le message spécifié.").queue());
+                    found -> editMessage(event, found, message, embed, locale),
+                    error -> event.getHook().editOriginal(Messages.get(locale, "msg.not-found")).queue());
         } catch (Exception exception) {
             logger.error("Erreur lors de la modification du message", exception);
-            event.getHook().editOriginal("Erreur lors de la modification du message : " + exception.getMessage())
+            event.getHook().editOriginal(Messages.get(locale, "msg.edit.failed", exception.getMessage()))
                     .queue();
         }
     }
@@ -128,10 +132,11 @@ public class MsgEditCommand implements ISlashCommand {
             SlashCommandInteractionEvent event,
             Message found,
             OptionMapping message,
-            MessageEmbed embed
+            MessageEmbed embed,
+            ServerLocale locale
     ) {
         if (!found.getAuthor().getId().equals(event.getJDA().getSelfUser().getId())) {
-            event.getHook().editOriginal("Le message spécifié n'a pas été envoyé par ce bot.").queue();
+            event.getHook().editOriginal(Messages.get(locale, "msg.not-mine")).queue();
             return;
         }
 
@@ -140,10 +145,10 @@ public class MsgEditCommand implements ISlashCommand {
         action.setAllowedMentions(
                 MsgSendCommand.allowedMentionsFor(event.getMember(), found.getChannel().asGuildMessageChannel()));
         action.queue(
-                success -> event.getHook().editOriginal("Message modifié !").queue(),
+                success -> event.getHook().editOriginal(Messages.get(locale, "msg.edited")).queue(),
                 error -> {
                     logger.error("Erreur lors de la modification du message", error);
-                    event.getHook().editOriginal("Erreur lors de la modification du message : " + error.getMessage())
+                    event.getHook().editOriginal(Messages.get(locale, "msg.edit.failed", error.getMessage()))
                             .queue();
                 });
     }

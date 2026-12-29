@@ -3,6 +3,9 @@ package org.camelia.studio.kiss.shot.acerola.services.moderation;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 
 import java.time.Duration;
 import java.util.List;
@@ -12,14 +15,16 @@ import java.util.function.Consumer;
 
 public class AutoRoleCatchUpService {
     public void catchUp(Guild guild, Role role, Consumer<Result> completion) {
+        ServerLocale locale = ServerLocales.of(guild);
         guild.loadMembers()
                 .setTimeout(Duration.ofMinutes(2))
-                .onSuccess(members -> assignMissingRoles(guild, role, members, completion))
+                .onSuccess(members -> assignMissingRoles(locale, guild, role, members, completion))
                 .onError(error -> completion.accept(Result.failure(
-                        "Impossible de charger les membres : " + error.getMessage())));
+                        Messages.get(locale, "catch-up.load-failed", error.getMessage()))));
     }
 
     private void assignMissingRoles(
+            ServerLocale locale,
             Guild guild,
             Role role,
             List<Member> members,
@@ -29,7 +34,7 @@ public class AutoRoleCatchUpService {
                 .filter(member -> shouldAssign(member, role.getId()))
                 .toList();
         if (targets.isEmpty()) {
-            completion.accept(new Result(true, 0, 0, 0, "Aucun membre ne nécessite ce rôle."));
+            completion.accept(new Result(true, 0, 0, 0, Messages.get(locale, "catch-up.nobody")));
             return;
         }
 
@@ -38,15 +43,15 @@ public class AutoRoleCatchUpService {
         AtomicInteger failed = new AtomicInteger();
         AtomicBoolean completed = new AtomicBoolean();
         targets.forEach(member -> guild.addRoleToMember(member, role)
-                .reason("Rattrapage manuel du rôle automatique")
+                .reason(Messages.get(locale, "catch-up.audit-reason"))
                 .queue(
                         ignored -> {
                             assigned.incrementAndGet();
-                            completeWhenDone(remaining, assigned, failed, completed, completion);
+                            completeWhenDone(locale, remaining, assigned, failed, completed, completion);
                         },
                         error -> {
                             failed.incrementAndGet();
-                            completeWhenDone(remaining, assigned, failed, completed, completion);
+                            completeWhenDone(locale, remaining, assigned, failed, completed, completion);
                         }));
     }
 
@@ -56,6 +61,7 @@ public class AutoRoleCatchUpService {
     }
 
     private void completeWhenDone(
+            ServerLocale locale,
             AtomicInteger remaining,
             AtomicInteger assigned,
             AtomicInteger failed,
@@ -73,8 +79,8 @@ public class AutoRoleCatchUpService {
                 successes,
                 failures,
                 failures == 0
-                        ? "Rattrapage terminé : " + successes + " rôle(s) attribué(s)."
-                        : "Rattrapage terminé : " + successes + " attribution(s), " + failures + " échec(s)."));
+                        ? Messages.get(locale, "catch-up.done", successes)
+                        : Messages.get(locale, "catch-up.done-with-failures", successes, failures)));
     }
 
     public record Result(boolean success, int attempted, int assigned, int failed, String message) {

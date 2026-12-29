@@ -15,6 +15,10 @@ import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.LocalizedException;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfigurationService;
 import org.camelia.studio.kiss.shot.acerola.services.events.EventSeriesDraft;
 import org.camelia.studio.kiss.shot.acerola.services.events.EventSeriesDrafts;
@@ -92,26 +96,27 @@ public class SeriesCommand implements ISlashCommand {
         Guild guild = event.getGuild();
         Member member = event.getMember();
         if (guild == null || member == null) {
-            event.reply("Cette commande ne peut être utilisée que sur un serveur.").setEphemeral(true).queue();
+            event.reply(ServerLocales.text(null, "error.guild-only")).setEphemeral(true).queue();
             return;
         }
 
+        ServerLocale locale = ServerLocales.of(guild);
         event.deferReply(true).queue(hook -> {
             try {
                 EventSeriesSettings settings = ModuleConfigurationService.getInstance()
                         .activeConfiguration(guild, ModuleType.EVENT_SERIES)
                         .map(EventSeriesSettings::from)
-                        .orElseThrow(() -> new IllegalArgumentException("Ce module n'est plus actif sur ce serveur."));
-                EventSeriesDraft draft = draft(event, guild, member, settings);
+                        .orElseThrow(() -> new LocalizedException("series.module-inactive"));
+                EventSeriesDraft draft = draft(event, guild, member, settings, locale);
                 String draftId = EventSeriesDrafts.getInstance().add(draft);
-                hook.editOriginalEmbeds(EventSeriesMessages.preview(draft, settings))
-                        .setComponents(EventSeriesMessages.confirmation(draftId, draft.sessions().size()))
+                hook.editOriginalEmbeds(EventSeriesMessages.preview(locale, draft, settings))
+                        .setComponents(EventSeriesMessages.confirmation(locale, draftId, draft.sessions().size()))
                         .queue();
-            } catch (IllegalArgumentException exception) {
-                hook.editOriginal(exception.getMessage()).queue();
+            } catch (LocalizedException exception) {
+                hook.editOriginal(exception.message(locale)).queue();
             } catch (RuntimeException exception) {
                 logger.error("Aperçu d'une série impossible sur le serveur {}", guild.getId(), exception);
-                hook.editOriginal("La série ne peut pas être préparée pour le moment. Réessayez plus tard.").queue();
+                hook.editOriginal(Messages.get(locale, "series.prepare-failed")).queue();
             }
         });
     }
@@ -120,7 +125,8 @@ public class SeriesCommand implements ISlashCommand {
             SlashCommandInteractionEvent event,
             Guild guild,
             Member member,
-            EventSeriesSettings settings
+            EventSeriesSettings settings,
+            ServerLocale locale
     ) {
         String title = Objects.requireNonNull(event.getOption("titre")).getAsString().strip();
         OptionMapping time = event.getOption("heure");
@@ -147,7 +153,8 @@ public class SeriesCommand implements ISlashCommand {
                         settings.partLabel(),
                         description,
                         settings.keyword()),
-                Instant.now());
+                Instant.now(),
+                locale);
 
         return new EventSeriesDraft(
                 guild.getId(),
@@ -166,12 +173,10 @@ public class SeriesCommand implements ISlashCommand {
     private static void checkAccess(GuildChannel channel, Member member, Member self) {
         Permission[] permissions = EventSeriesSettings.venuePermissions(channel.getType());
         if (!member.hasPermission(channel, permissions)) {
-            throw new IllegalArgumentException(
-                    "Vous n'avez pas les permissions nécessaires pour créer un événement dans " + channel.getAsMention() + ".");
+            throw new LocalizedException("series.venue.member-permission", channel.getAsMention());
         }
         if (!self.hasPermission(channel, permissions)) {
-            throw new IllegalArgumentException(
-                    "Je n'ai pas les permissions nécessaires pour créer un événement dans " + channel.getAsMention() + ".");
+            throw new LocalizedException("series.venue.bot-permission", channel.getAsMention());
         }
     }
 
@@ -180,10 +185,10 @@ public class SeriesCommand implements ISlashCommand {
                 ? Icon.IconType.UNKNOWN
                 : Icon.IconType.fromMIME(image.getContentType());
         if (type != Icon.IconType.PNG && type != Icon.IconType.JPEG) {
-            throw new IllegalArgumentException("L'illustration doit être une image PNG ou JPEG.");
+            throw new LocalizedException("series.image.type");
         }
         if (image.getSize() > MAX_IMAGE_BYTES) {
-            throw new IllegalArgumentException("L'illustration ne doit pas dépasser 8 Mo.");
+            throw new LocalizedException("series.image.size");
         }
         return image;
     }

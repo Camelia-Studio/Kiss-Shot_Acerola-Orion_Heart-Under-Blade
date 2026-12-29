@@ -7,6 +7,7 @@ import org.camelia.studio.kiss.shot.acerola.listeners.ModuleAwareListener;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
 import org.camelia.studio.kiss.shot.acerola.services.AutoBanRoleService;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.AutomaticSanctionExecutor;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.ModerationSettings;
 import org.jetbrains.annotations.NotNull;
@@ -52,8 +53,8 @@ public class AutoBanRoleListener extends ModuleAwareListener {
                 settings.timeout(),
                 settings.banHistoryDays(),
                 false,
-                "Obtention d'un rôle déclencheur",
-                "Rôle : " + roleLabel));
+                ServerLocales.text(event.getGuild(), "sanction.rule.role"),
+                ServerLocales.text(event.getGuild(), "sanction.rule.role.details", roleLabel)));
     }
 
 }

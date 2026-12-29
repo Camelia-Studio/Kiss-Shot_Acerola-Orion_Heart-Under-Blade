@@ -4,19 +4,25 @@ import net.dv8tion.jda.api.interactions.DiscordLocale;
 import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class MessagesTest {
     @Test
     void everyLanguageHasTheSameTextsAndParameters() {
         var french = Messages.bundle(ServerLocale.FRENCH);
-        var english = Messages.bundle(ServerLocale.ENGLISH);
 
-        assertEquals(french.keySet(), english.keySet());
-        french.keySet().forEach(key -> assertEquals(
-                parameters(french.getString(key)),
-                parameters(english.getString(key)),
-                key));
+        for (ServerLocale locale : ServerLocale.values()) {
+            var translated = Messages.bundle(locale);
+            assertEquals(french.keySet(), translated.keySet(), locale.code());
+            french.keySet().forEach(key -> assertEquals(
+                    parameters(french.getString(key)),
+                    parameters(translated.getString(key)),
+                    locale.code() + " " + key));
+        }
     }
 
     @Test
@@ -28,7 +34,7 @@ class MessagesTest {
         assertEquals(ServerLocale.FRENCH, ServerLocale.initialFor(DiscordLocale.ENGLISH_US, false));
     }
 
-    private static int parameters(String text) {
-        return text.split("%s", -1).length - 1;
+    private static List<String> parameters(String text) {
+        return Pattern.compile("%[sd%]").matcher(text).results().map(MatchResult::group).toList();
     }
 }

@@ -12,6 +12,7 @@ import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleSetting;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleStatus;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.ApiDefaults;
 import org.junit.jupiter.api.Test;
@@ -100,9 +101,9 @@ class EventSeriesDraftTest {
         String url = "https://discord.com/events/" + "9".repeat(20) + "/" + "9".repeat(20);
 
         MessageEmbed preview = assertDoesNotThrow(() ->
-                EventSeriesMessages.preview(draft, settings(Set.of(), "Chez nous")));
+                EventSeriesMessages.preview(ServerLocale.FRENCH, draft, settings(Set.of(), "Chez nous")));
         List<MessageTopLevelComponent> announcement = assertDoesNotThrow(() -> EventSeriesMessages.announcement(
-                draft, "p".repeat(2000), Collections.nCopies(EventSeriesPlanner.MAX_SESSIONS, url), null));
+                ServerLocale.FRENCH, draft, "p".repeat(2000),Collections.nCopies(EventSeriesPlanner.MAX_SESSIONS, url), null));
 
         assertTrue(preview.isSendable());
         List<String> texts = texts(announcement);
@@ -118,7 +119,7 @@ class EventSeriesDraftTest {
         String image = "https://cdn.discordapp.com/guild-events/1/abc.png";
 
         List<MessageTopLevelComponent> announcement = EventSeriesMessages.announcement(
-                draft(1), "Ping", List.of("https://discord.com/events/1/2"), image);
+                ServerLocale.FRENCH, draft(1), "Ping",List.of("https://discord.com/events/1/2"), image);
 
         assertEquals("Ping", ((TextDisplay) announcement.getFirst()).getContent());
         assertTrue(texts(announcement).contains("d".repeat(1000)));
@@ -144,7 +145,7 @@ class EventSeriesDraftTest {
                 new EventVenue(Optional.empty(), "Chez nous"),
                 Optional.empty());
 
-        assertTrue(EventSeriesMessages.preview(draft, settings(Set.of(), "")).getFields().stream()
+        assertTrue(EventSeriesMessages.preview(ServerLocale.FRENCH, draft, settings(Set.of(), "")).getFields().stream()
                 .anyMatch(field -> "Durée".equals(field.getName()) && "90 min".equals(field.getValue())));
     }
 

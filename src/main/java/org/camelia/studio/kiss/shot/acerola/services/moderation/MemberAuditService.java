@@ -8,6 +8,9 @@ import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.utils.MarkdownSanitizer;
 import net.dv8tion.jda.api.utils.TimeFormat;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.LogChannelResolver;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
 import org.slf4j.Logger;
@@ -25,25 +28,18 @@ public class MemberAuditService {
     private static final Color COLOR_NICKNAME = new Color(0x3498DB);
     private static final Color COLOR_AVATAR = new Color(0xE67E22);
     private static final int MAX_FIELD_LENGTH = 1024;
-    private static final String EMPTY_VALUE = "*Aucun*";
 
     public enum Kind {
-        GUILD_NICKNAME("Pseudo du serveur", false),
-        GLOBAL_NAME("Pseudo global", false),
-        USERNAME("Nom d'utilisateur", false),
-        GUILD_AVATAR("Avatar du serveur", true),
-        GLOBAL_AVATAR("Avatar global", true);
+        GUILD_NICKNAME(false),
+        GLOBAL_NAME(false),
+        USERNAME(false),
+        GUILD_AVATAR(true),
+        GLOBAL_AVATAR(true);
 
-        private final String label;
         private final boolean avatar;
 
-        Kind(String label, boolean avatar) {
-            this.label = label;
+        Kind(boolean avatar) {
             this.avatar = avatar;
-        }
-
-        public String label() {
-            return label;
         }
 
         public boolean isAvatar() {
@@ -62,7 +58,8 @@ public class MemberAuditService {
         if (kind.isAvatar()) {
             throw new IllegalArgumentException("Un changement d'avatar doit passer par recordAvatarChange");
         }
-        send(guild, configuration, embed(guild.getMember(user), user, kind, oldValue, newValue));
+        send(guild, configuration,
+                embed(ServerLocales.of(guild), guild.getMember(user), user, kind, oldValue, newValue));
     }
 
     public void recordAvatarChange(
@@ -76,7 +73,8 @@ public class MemberAuditService {
         if (!kind.isAvatar()) {
             throw new IllegalArgumentException("Un changement de pseudo doit passer par recordNameChange");
         }
-        send(guild, configuration, embed(guild.getMember(user), user, kind, oldAvatarUrl, newAvatarUrl));
+        send(guild, configuration,
+                embed(ServerLocales.of(guild), guild.getMember(user), user, kind, oldAvatarUrl, newAvatarUrl));
     }
 
     /**
@@ -84,25 +82,33 @@ public class MemberAuditService {
      * d'avatar, ce sont les URL des images (ou {@code null} si l'avatar par défaut est utilisé).
      */
     static MessageEmbed embed(Member member, User user, Kind kind, String oldValue, String newValue) {
+        return embed(ServerLocale.FRENCH, member, user, kind, oldValue, newValue);
+    }
+
+    static MessageEmbed embed(
+            ServerLocale locale, Member member, User user, Kind kind, String oldValue, String newValue) {
         EmbedBuilder embed = new EmbedBuilder()
-                .setTitle("Audit des membres — " + kind.label())
+                .setTitle(Messages.get(locale, "audit.title", Messages.get(locale, "audit.kind." + kind.name())))
                 .setColor(kind.isAvatar() ? COLOR_AVATAR : COLOR_NICKNAME)
                 .setTimestamp(Instant.now())
-                .addField("Utilisateur", user.getAsMention() + " (" + sanitize(user.getName()) + ", " + user.getId() + ")", false);
+                .addField(Messages.get(locale, "audit.user"),
+                        user.getAsMention() + " (" + sanitize(user.getName()) + ", " + user.getId() + ")", false);
 
         if (kind.isAvatar()) {
-            embed.addField("Avatar précédent", imageLabel(oldValue), true)
-                    .addField("Nouvel avatar", imageLabel(newValue), true);
+            embed.addField(Messages.get(locale, "audit.old-avatar"), imageLabel(locale, oldValue), true)
+                    .addField(Messages.get(locale, "audit.new-avatar"), imageLabel(locale, newValue), true);
             if (oldValue != null) embed.setThumbnail(oldValue);
             if (newValue != null) embed.setImage(newValue);
         } else {
-            embed.addField("Ancienne valeur", textLabel(oldValue), true)
-                    .addField("Nouvelle valeur", textLabel(newValue), true);
+            embed.addField(Messages.get(locale, "audit.old-value"), textLabel(locale, oldValue), true)
+                    .addField(Messages.get(locale, "audit.new-value"), textLabel(locale, newValue), true);
         }
 
-        embed.addField("Compte créé", TimeFormat.RELATIVE.format(user.getTimeCreated()), true);
+        embed.addField(Messages.get(locale, "audit.created"),
+                TimeFormat.RELATIVE.format(user.getTimeCreated()), true);
         if (member != null) {
-            embed.addField("Arrivé sur le serveur", TimeFormat.RELATIVE.format(member.getTimeJoined()), true);
+            embed.addField(Messages.get(locale, "audit.joined"),
+                    TimeFormat.RELATIVE.format(member.getTimeJoined()), true);
         }
         return embed.build();
     }
@@ -121,15 +127,17 @@ public class MemberAuditService {
                 });
     }
 
-    private static String textLabel(String value) {
+    private static String textLabel(ServerLocale locale, String value) {
         if (value == null || value.isBlank()) {
-            return EMPTY_VALUE;
+            return Messages.get(locale, "audit.empty");
         }
         return truncate(sanitize(value));
     }
 
-    private static String imageLabel(String url) {
-        return url == null ? "*Avatar par défaut*" : "[Voir l'image](" + url + ")";
+    private static String imageLabel(ServerLocale locale, String url) {
+        return url == null
+                ? Messages.get(locale, "audit.default-avatar")
+                : "[" + Messages.get(locale, "audit.see-image") + "](" + url + ")";
     }
 
     /**

@@ -11,12 +11,15 @@ import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingDiscordUploader;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingMode;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingService;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingStatus;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingStopOutcome;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingStopResult;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 
 import java.util.List;
 import java.util.Optional;
@@ -64,25 +67,26 @@ public class RecordCommand implements ISlashCommand {
     public void execute(SlashCommandInteractionEvent event) {
         Member member = event.getMember();
         if (member == null) {
-            event.reply("Cette commande ne peut être utilisée que sur un serveur.")
+            event.reply(ServerLocales.text(null, "error.guild-only"))
                     .setEphemeral(true)
                     .queue();
             return;
         }
 
+        ServerLocale locale = ServerLocales.of(event.getGuild());
         String action = event.getOption("action").getAsString();
         switch (action) {
-            case ACTION_START -> start(event, member);
-            case ACTION_STOP -> stop(event, member);
-            case ACTION_STATUS -> status(event);
-            default -> event.reply("Action inconnue.").setEphemeral(true).queue();
+            case ACTION_START -> start(event, member, locale);
+            case ACTION_STOP -> stop(event, member, locale);
+            case ACTION_STATUS -> status(event, locale);
+            default -> event.reply(Messages.get(locale, "record.unknown-action")).setEphemeral(true).queue();
         }
     }
 
-    private void start(SlashCommandInteractionEvent event, Member member) {
+    private void start(SlashCommandInteractionEvent event, Member member, ServerLocale locale) {
         GuildVoiceState voiceState = member.getVoiceState();
         if (voiceState == null || !voiceState.inAudioChannel()) {
-            event.reply("Vous devez être connecté à un salon vocal pour démarrer l'enregistrement.")
+            event.reply(Messages.get(locale, "record.not-in-voice"))
                     .setEphemeral(true)
                     .queue();
             return;
@@ -100,52 +104,57 @@ public class RecordCommand implements ISlashCommand {
                     event.getChannel().asGuildMessageChannel(),
                     member,
                     mode);
-            event.getHook().editOriginal(("Enregistrement démarré dans `%s` par %s en mode `%s`. "
-                            + "Utilisez `/record action:status` pour le consulter ou "
-                            + "`/record action:stop` pour l'arrêter.")
-                            .formatted(channel.getName(), member.getAsMention(), label(mode)))
+            event.getHook().editOriginal(Messages.get(
+                            locale, "record.started", channel.getName(), member.getAsMention(), label(locale, mode)))
                     .queue();
         } catch (Exception e) {
-            event.getHook().editOriginal("Impossible de démarrer l'enregistrement: " + e.getMessage()).queue();
+            event.getHook().editOriginal(Messages.get(locale, "record.start-failed", reason(locale, e))).queue();
         }
     }
 
-    private void stop(SlashCommandInteractionEvent event, Member member) {
+    private void stop(SlashCommandInteractionEvent event, Member member, ServerLocale locale) {
         event.deferReply().queue();
         try {
             RecordingStopOutcome outcome = recordingService.stopRecording(event.getGuild(), member);
             RecordingStopResult result = outcome.result();
-            event.getHook().editOriginal("Enregistrement arrêté. Envoi des fichiers MP3 en cours...").queue();
-            String message = "Enregistrement terminé pour `%s` en mode `%s`. Durée: %s."
-                    .formatted(result.channelName(), label(result.mode()), RecordingService.formatDuration(result.duration()));
+            event.getHook().editOriginal(Messages.get(locale, "record.stopping")).queue();
+            String message = Messages.get(locale, "record.finished", result.channelName(),
+                    label(locale, result.mode()), RecordingService.formatDuration(result.duration()));
             RecordingDiscordUploader.upload(outcome.outputChannel(), result, message, failure ->
-                    event.getHook().editOriginal("Enregistrement terminé, mais l'envoi Discord a échoué: "
-                                    + failure.getMessage())
+                    event.getHook().editOriginal(Messages.get(locale, "record.upload-failed", failure.getMessage()))
                             .queue());
         } catch (Exception e) {
-            event.getHook().editOriginal("Impossible d'arrêter l'enregistrement: " + e.getMessage()).queue();
+            event.getHook().editOriginal(Messages.get(locale, "record.stop-failed", reason(locale, e))).queue();
         }
     }
 
-    private void status(SlashCommandInteractionEvent event) {
+    private void status(SlashCommandInteractionEvent event, ServerLocale locale) {
         Optional<RecordingStatus> status = recordingService.getStatus(event.getGuild().getIdLong());
         if (status.isEmpty()) {
-            event.reply("Aucun enregistrement n'est en cours.").setEphemeral(true).queue();
+            event.reply(Messages.get(locale, "record.none")).setEphemeral(true).queue();
             return;
         }
 
         RecordingStatus recordingStatus = status.get();
-        event.reply("Enregistrement en cours dans `%s` en mode `%s` depuis %s. Fichiers ouverts: %d."
-                        .formatted(
-                                recordingStatus.channelName(),
-                                label(recordingStatus.mode()),
-                                RecordingService.formatDuration(recordingStatus.duration()),
-                                recordingStatus.fileCount()))
+        event.reply(Messages.get(
+                        locale,
+                        "record.status",
+                        recordingStatus.channelName(),
+                        label(locale, recordingStatus.mode()),
+                        RecordingService.formatDuration(recordingStatus.duration()),
+                        recordingStatus.fileCount()))
                 .setEphemeral(true)
                 .queue();
     }
 
-    private static String label(RecordingMode mode) {
-        return mode == RecordingMode.TRACKS ? "pistes séparées" : "mix unique";
+    /** Les refus du service portent une clé de texte ; les autres erreurs gardent leur message technique. */
+    private static String reason(ServerLocale locale, Exception exception) {
+        return exception instanceof RecordingService.RecordingStateException
+                ? Messages.get(locale, exception.getMessage())
+                : exception.getMessage();
+    }
+
+    private static String label(ServerLocale locale, RecordingMode mode) {
+        return Messages.get(locale, mode == RecordingMode.TRACKS ? "record.mode.tracks" : "record.mode.mix");
     }
 }

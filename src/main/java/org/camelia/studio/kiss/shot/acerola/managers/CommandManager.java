@@ -7,11 +7,17 @@ import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleAccessR
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfigurationService;
 import org.camelia.studio.kiss.shot.acerola.utils.ReflectionUtils;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.DiscordLocale;
 import net.dv8tion.jda.api.interactions.InteractionContextType;
+import net.dv8tion.jda.api.interactions.commands.localization.LocalizationFunction;
+import net.dv8tion.jda.api.interactions.commands.localization.ResourceBundleLocalizationFunction;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
 import java.util.List;
 
 public class CommandManager {
@@ -23,6 +29,10 @@ public class CommandManager {
                 "org.camelia.studio.kiss.shot.acerola.commands",
                 ISlashCommand.class
         );
+    }
+
+    public List<ISlashCommand> commands() {
+        return List.copyOf(slashCommands);
     }
 
     public void registerCommands() {
@@ -38,7 +48,8 @@ public class CommandManager {
                                         .addOptions(cmd.getOptions())
                                         .addSubcommands(cmd.getSubcommands())
                                         .setDefaultPermissions(cmd.defaultPermissions())
-                                        .setContexts(InteractionContextType.GUILD))
+                                        .setContexts(InteractionContextType.GUILD)
+                                        .setLocalizationFunction(localization()))
                                 .toList()
                 )
                 .queue(
@@ -56,6 +67,15 @@ public class CommandManager {
                         error -> logger.error("Impossible d'enregistrer les commandes globales", error));
     }
 
+    /** Le français est écrit dans les commandes ; les autres langues viennent de {@code i18n/commands_*}. */
+    static LocalizationFunction localization() {
+        DiscordLocale[] translated = Arrays.stream(ServerLocale.values())
+                .filter(locale -> locale != ServerLocale.FRENCH)
+                .flatMap(locale -> locale.discordLocales().stream())
+                .toArray(DiscordLocale[]::new);
+        return ResourceBundleLocalizationFunction.fromBundles("i18n.commands", translated).build();
+    }
+
     public void handleCommand(String commandName, SlashCommandInteractionEvent event) {
 
         for (ISlashCommand command : slashCommands) {
@@ -63,14 +83,14 @@ public class CommandManager {
                 if (!command.requiredPermissions().isEmpty()
                         && (event.getMember() == null
                         || !event.getMember().hasPermission(command.requiredPermissions()))) {
-                    event.reply("Vous ne possédez pas les permissions nécessaires pour cette commande.")
+                    event.reply(ServerLocales.text(event.getGuild(), "error.command-permission"))
                             .setEphemeral(true)
                             .queue();
                     return;
                 }
                 if (command.requiredModule().isPresent()) {
                     if (event.getGuild() == null) {
-                        event.reply("Cette commande ne peut être utilisée que sur un serveur.")
+                        event.reply(ServerLocales.text(null, "error.guild-only"))
                                 .setEphemeral(true)
                                 .queue();
                         return;
@@ -86,6 +106,6 @@ public class CommandManager {
                 return;
             }
         }
-        event.reply("Commande inconnue !").setEphemeral(true).queue();
+        event.reply(ServerLocales.text(event.getGuild(), "error.unknown-command")).setEphemeral(true).queue();
     }
 }

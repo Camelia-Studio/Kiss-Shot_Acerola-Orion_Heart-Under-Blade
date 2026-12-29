@@ -9,6 +9,9 @@ import java.util.Set;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.DiscordServer;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.camelia.studio.kiss.shot.acerola.services.AvertoService;
 import org.camelia.studio.kiss.shot.acerola.services.DiscordServerService;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.LogChannelResolver;
@@ -68,12 +71,15 @@ public class AvertoCommand implements ISlashCommand {
     @Override
     public void execute(SlashCommandInteractionEvent event) {
         event.deferReply().setEphemeral(true).queue();
+        ServerLocale locale = ServerLocales.of(event.getGuild());
         try {
             Member moderator = event.getMember();
             Member member = event.getOption("utilisateur").getAsMember();
 
             OptionMapping raisonOptionMapping = event.getOption("raison");
-            String reason = raisonOptionMapping == null ? "Aucune raison spécifiée" : raisonOptionMapping.getAsString();
+            String reason = raisonOptionMapping == null
+                    ? Messages.get(locale, "averto.no-reason")
+                    : raisonOptionMapping.getAsString();
 
             OptionMapping fileOptionMapping = event.getOption("file");
             Attachment file = null;
@@ -97,13 +103,13 @@ public class AvertoCommand implements ISlashCommand {
                         fileTemp = file.getProxy().downloadToFile(fileTemp).get();
                     }
 
-                    Message message = this.sendLogMessage(logChannel, member, fileTemp, reason);
+                    Message message = this.sendLogMessage(locale, logChannel, member, fileTemp, reason);
 
                     if (fileTemp != null && !message.getAttachments().isEmpty()) {
                         fileUrl = message.getAttachments().getFirst().getUrl();
                     }
                 } catch (Exception logError) {
-                    proofNotice = " Le salon de logs était indisponible ; la preuve n'a pas été conservée.";
+                    proofNotice = " " + Messages.get(locale, "averto.log-unavailable");
                     logger.warn("Impossible de journaliser l'avertissement sur {}", guildId, logError);
                 } finally {
                     if (fileTemp != null) {
@@ -111,7 +117,7 @@ public class AvertoCommand implements ISlashCommand {
                     }
                 }
             } else if (file != null) {
-                proofNotice = " Aucun salon de logs n'est configuré ; la preuve n'a pas été conservée.";
+                proofNotice = " " + Messages.get(locale, "averto.no-log-channel");
             }
 
             AvertoService.getInstance().save(guildId, member.getId(), moderator.getId(), reason, fileUrl);
@@ -119,25 +125,24 @@ public class AvertoCommand implements ISlashCommand {
             // On tente d'envoyer un message privé à l'utilisateur averti
             member.getUser().openPrivateChannel().queue(privateChannel -> {
                 privateChannel
-                        .sendMessage("Bonjour, Vous avez été averti sur %s pour la raison suivante : %s".formatted(
-                                event.getGuild().getName(), reason != null ? reason : "Aucune raison spécifiée"))
+                        .sendMessage(Messages.get(locale, "averto.dm", event.getGuild().getName(), reason))
                         .queue(null, err -> logger.warn("Impossible d'envoyer le MP d'averto : {}", err.getMessage()));
             }, err -> logger.warn("Impossible d'ouvrir le canal privé pour l'averto : {}", err.getMessage()));
 
-            event.getHook().editOriginal(("L'utilisateur %s a bien été averti !" + proofNotice)
-                            .formatted(member.getAsMention()))
+            event.getHook().editOriginal(Messages.get(locale, "averto.done", member.getAsMention()) + proofNotice)
                     .queue();
         } catch (Exception e) {
-            event.getHook().editOriginal("Une erreur est survenue lors de l'avertissement, " + e.getMessage()).queue();
+            event.getHook().editOriginal(Messages.get(locale, "averto.failed", e.getMessage())).queue();
         }
     }
 
-    private Message sendLogMessage(GuildMessageChannel logChannel, Member member, File fileTemp, String reason) {
+    private Message sendLogMessage(
+            ServerLocale locale, GuildMessageChannel logChannel, Member member, File fileTemp, String reason) {
         EmbedBuilder embedBuilder = new EmbedBuilder();
-        embedBuilder.setTitle("Avertissement - Règlement enfreint");
-        embedBuilder.setDescription("Un utilisateur a été averti pour non respect du règlement");
-        embedBuilder.addField("Utilisateur", member.getAsMention(), false);
-        embedBuilder.addField("Raison", reason != null ? reason : "Aucune raison spécifié", false);
+        embedBuilder.setTitle(Messages.get(locale, "averto.log.title"));
+        embedBuilder.setDescription(Messages.get(locale, "averto.log.description"));
+        embedBuilder.addField(Messages.get(locale, "averto.field.user"), member.getAsMention(), false);
+        embedBuilder.addField(Messages.get(locale, "averto.field.reason"), reason, false);
 
         Message msg = logChannel.sendMessageEmbeds(embedBuilder.build()).complete();
 

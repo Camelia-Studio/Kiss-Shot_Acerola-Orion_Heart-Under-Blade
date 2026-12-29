@@ -7,6 +7,9 @@ import java.util.Set;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.Averto;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.camelia.studio.kiss.shot.acerola.services.AvertoService;
 
 import net.dv8tion.jda.api.EmbedBuilder;
@@ -67,6 +70,7 @@ public class AvertoListCommand implements ISlashCommand {
         Member member = null;
         List<Averto> avertos = null;
         String guildId = event.getGuild().getId();
+        ServerLocale locale = ServerLocales.of(event.getGuild());
 
         try {
             if (option != null) {
@@ -77,7 +81,7 @@ public class AvertoListCommand implements ISlashCommand {
             }
         } catch (RuntimeException exception) {
             logger.error("Impossible de récupérer les avertissements du serveur {}", guildId, exception);
-            event.getHook().editOriginal("Les avertissements sont temporairement indisponibles. Réessayez plus tard.")
+            event.getHook().editOriginal(Messages.get(locale, "averto.list.unavailable"))
                     .queue();
             return;
         }
@@ -88,7 +92,8 @@ public class AvertoListCommand implements ISlashCommand {
          */
 
         EmbedBuilder embedBuilder = new EmbedBuilder()
-                .setTitle("Avertissements de " + (member == null ? "tous les utilisateurs" : member.getEffectiveName()))
+                .setTitle(Messages.get(locale, "averto.list.title",
+                        member == null ? Messages.get(locale, "averto.list.everyone") : member.getEffectiveName()))
                 .setColor(0xFF0000);
 
         int count = 0;
@@ -102,14 +107,17 @@ public class AvertoListCommand implements ISlashCommand {
             Member discordUser = event.getGuild().getMemberById(averto.userId());
             Member moderator = event.getGuild().getMemberById(averto.moderatorId());
             embedBuilder.addField(
-                    "Avertissement #" + averto.id(),
-                    (discordUser != null ? "Utilisateur : " + discordUser.getAsMention() + "\n" : "") +
-                            "Raison : " + averto.reason() + "\n" +
-                            (moderator != null ? "Modérateur : " + moderator.getAsMention() : "") + "\n" +
-                            "Date : "
-                            + "<t:" + averto.createdAt().getEpochSecond() + ":f>" +
-                            "\n" +
-                            "Preuve : " + (averto.file() != null ? averto.file() : "Aucune"),
+                    Messages.get(locale, "averto.list.entry", averto.id()),
+                    (discordUser != null
+                            ? Messages.get(locale, "averto.list.user", discordUser.getAsMention()) + "\n" : "") +
+                            Messages.get(locale, "averto.list.reason", averto.reason()) + "\n" +
+                            (moderator != null
+                                    ? Messages.get(locale, "averto.list.moderator", moderator.getAsMention()) : "")
+                            + "\n" +
+                            Messages.get(locale, "averto.list.date",
+                                    "<t:" + averto.createdAt().getEpochSecond() + ":f>") + "\n" +
+                            Messages.get(locale, "averto.list.proof", averto.file() != null
+                                    ? averto.file() : Messages.get(locale, "averto.list.no-proof")),
                     false);
         }
 
