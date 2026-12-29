@@ -104,7 +104,7 @@ class MisskeyClientTest {
                 {"error":{"message":"No such note.","code":"NO_SUCH_NOTE","kind":"client"}}
                 """));
 
-        assertEquals(List.of("Misskey note https://misskey.flowers/notes/abc123 unavailable: HTTP 400, "
+        assertEquals(List.of("Misskey note on https://misskey.flowers unavailable: HTTP 400, "
                 + "NO_SUCH_NOTE (No such note.)"), logs);
     }
 

@@ -83,10 +83,10 @@ public class MisskeySite implements SaucySite {
             try {
                 return processSynchronously(match);
             } catch (MisskeyRestrictedByUserException restricted) {
-                logger.info("Misskey note {} unavailable: {}", match.url(), restricted.getMessage());
+                logger.info("Misskey note unavailable: {}", restricted.getClass().getSimpleName());
                 return Optional.of(notice(RESTRICTED_BY_USER_KEY));
             } catch (RuntimeException exception) {
-                logger.warn("Failed to build Misskey preview for {}", match.url(), exception);
+                logger.warn("Failed to build Misskey preview: {}", exception.getClass().getSimpleName());
                 return Optional.empty();
             }
         });
@@ -150,7 +150,7 @@ public class MisskeySite implements SaucySite {
                 .flatMap(Optional::stream)
                 .toList();
         if (imageUrls.isEmpty()) {
-            logger.info("Ignoring Misskey note {}: no usable image among {} file(s)", match.url(), files.size());
+            logger.info("Ignoring Misskey note: no usable image among {} file(s)", files.size());
             return Optional.empty();
         }
 
@@ -187,7 +187,7 @@ public class MisskeySite implements SaucySite {
     private Optional<SaucyProcessResponse> originalNotAllowed(SaucyMatch match, String originalUrl) {
         String instance = normalizeDomain(originalUrl);
         if (allowedDomains.contains(instance)) {
-            logger.warn("Misskey note {} unavailable: its original {} is not a note URL", match.url(), originalUrl);
+            logger.warn("Misskey note unavailable: its original is not a note URL");
             return Optional.empty();
         }
 

@@ -141,7 +141,7 @@ public class PixivSite implements SaucySite {
         PixivUgoiraMetadata metadata = metadataResponse.get().body();
         List<String> zipUrls = ugoiraZipUrls(metadata);
         if (zipUrls.isEmpty()) {
-            logger.info("Ignoring Pixiv ugoira {}: no usable zip URL", id);
+            logger.info("Ignoring Pixiv ugoira: no usable zip URL");
             return Optional.empty();
         }
 
@@ -149,7 +149,7 @@ public class PixivSite implements SaucySite {
         for (String zipUrl : zipUrls) {
             Optional<byte[]> zipBytes = gateway.download(zipUrl, config.maxFileBytes());
             if (zipBytes.isEmpty() || zipBytes.get().length == 0) {
-                logger.info("Skipping Pixiv ugoira candidate {}: zip download failed or was empty", zipUrl);
+                logger.info("Skipping Pixiv ugoira candidate: zip download failed or was empty");
                 continue;
             }
             if (zipBytes.get().length > config.maxFileBytes()) {
@@ -170,7 +170,7 @@ public class PixivSite implements SaucySite {
                     config.maxFileBytes()
             );
             if (renderedBytes.isEmpty() || renderedBytes.get().length == 0) {
-                logger.info("Skipping Pixiv ugoira candidate {}: rendered video was empty", zipUrl);
+                logger.info("Skipping Pixiv ugoira candidate: rendered video was empty");
                 continue;
             }
             if (renderedBytes.get().length > config.maxFileBytes()) {

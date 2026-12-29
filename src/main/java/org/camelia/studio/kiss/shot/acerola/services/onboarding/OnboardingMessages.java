@@ -43,10 +43,7 @@ public final class OnboardingMessages {
         if (returned) {
             buttons.add(resetButton(locale));
         }
-        return message(
-                Messages.get(locale, returned ? "welcome.returned" : "welcome.new")
-                        + "\n\n" + Messages.get(locale, "welcome.other-language"),
-                buttons);
+        return message(bilingual(locale, returned ? "welcome.returned" : "welcome.new"), buttons);
     }
 
     /**
@@ -60,8 +57,19 @@ public final class OnboardingMessages {
     ) {
         String key = arrival == ServerArrival.RETURNED ? "welcome.owner.returned" : "welcome.owner.new";
         return message(
-                Messages.get(locale, key, guildName) + "\n\n" + Messages.get(locale, "welcome.other-language"),
+                bilingual(locale, key, guildName),
                 backofficeUrl.map(url -> List.of(backofficeButton(locale, url))).orElse(List.of()));
+    }
+
+    /**
+     * La langue détectée à l'arrivée peut être fausse : le texte est donné dans les deux, la détectée d'abord.
+     */
+    private static String bilingual(ServerLocale locale, String key, Object... arguments) {
+        ServerLocale other = locale == ServerLocale.FRENCH ? ServerLocale.ENGLISH : ServerLocale.FRENCH;
+        return String.join("\n\n",
+                Messages.get(locale, key, arguments),
+                Messages.get(other, key, arguments),
+                Messages.get(locale, "welcome.other-language"));
     }
 
     public static View dashboard(ServerLocale locale, Predicate<Permission> granted, Optional<String> backofficeUrl) {

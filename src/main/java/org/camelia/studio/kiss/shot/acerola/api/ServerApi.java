@@ -88,6 +88,20 @@ public class ServerApi {
         return toServer(client.post("/servers/" + discordId + "/reset", Map.of("actorId", actorId)));
     }
 
+    /** Supprime immédiatement et définitivement toutes les données du serveur. */
+    public void erase(String discordId, String actorId) {
+        client.post("/servers/" + discordId + "/erase", Map.of("actorId", actorId));
+    }
+
+    /** Jours de conservation des données d'un serveur après le départ du bot. */
+    public int retentionDays() {
+        JsonNode response = client.get("/servers/retention");
+        if (!response.path("days").isInt()) {
+            throw new ApiException("Durée de conservation illisible : " + response, null);
+        }
+        return response.path("days").asInt();
+    }
+
     public DiscordServer markLeft(String discordId) {
         return toServer(client.post("/servers/" + discordId + "/leave", Map.of()));
     }

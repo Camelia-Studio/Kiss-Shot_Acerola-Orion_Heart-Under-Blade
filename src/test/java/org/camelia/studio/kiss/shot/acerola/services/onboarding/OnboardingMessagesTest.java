@@ -31,6 +31,18 @@ class OnboardingMessagesTest {
     }
 
     @Test
+    void theWelcomeIsWrittenInBothLanguagesDetectedFirst() {
+        for (ServerArrival arrival : List.of(ServerArrival.NEW, ServerArrival.RETURNED)) {
+            String content = OnboardingMessages.welcome(ServerLocale.ENGLISH, arrival, URL).getContent();
+            String french = arrival == ServerArrival.NEW ? "Merci d'avoir invité" : "est de retour";
+            String english = arrival == ServerArrival.NEW ? "Thanks for inviting" : "is back";
+
+            assertTrue(content.indexOf(english) >= 0 && content.indexOf(english) < content.indexOf(french), content);
+            assertTrue(content.length() <= 2000);
+        }
+    }
+
+    @Test
     void aReturningServerCanStartOver() {
         MessageCreateData message = OnboardingMessages.welcome(ServerLocale.ENGLISH, ServerArrival.RETURNED, URL);
 

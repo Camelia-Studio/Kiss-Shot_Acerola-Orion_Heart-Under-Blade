@@ -12,7 +12,10 @@ import org.camelia.studio.kiss.shot.acerola.utils.OpusNativeLibraryLoader;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.requests.GatewayIntent;
-import net.dv8tion.jda.api.utils.MemberCachePolicy;
+import net.dv8tion.jda.api.utils.ChunkingFilter;
+import net.dv8tion.jda.api.utils.cache.CacheFlag;
+import org.camelia.studio.kiss.shot.acerola.managers.GuildContextEventManager;
+import org.camelia.studio.kiss.shot.acerola.services.moderation.MemberCacheRegistry;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,10 +35,25 @@ public class KissShotAcerola {
             Optional<HealthcheckScheduler> healthcheck = HealthcheckScheduler.fromUrl(
                     Configuration.getInstance().getDotenv().get("HEALTHCHECK_URL"), serverApi::isAvailable);
 
-            jda =JDABuilder.createDefault(Configuration.getInstance().getDotenv().get("BOT_TOKEN"))
+            // Seulement ce dont les modules ont besoin ; aucun chargement global des membres au démarrage.
+            jda = JDABuilder.create(
+                            Configuration.getInstance().getDotenv().get("BOT_TOKEN"),
+                            GatewayIntent.GUILD_MEMBERS,
+                            GatewayIntent.GUILD_MESSAGES,
+                            GatewayIntent.MESSAGE_CONTENT,
+                            GatewayIntent.GUILD_VOICE_STATES)
+                    .disableCache(
+                            CacheFlag.ACTIVITY,
+                            CacheFlag.CLIENT_STATUS,
+                            CacheFlag.ONLINE_STATUS,
+                            CacheFlag.EMOJI,
+                            CacheFlag.STICKER,
+                            CacheFlag.SCHEDULED_EVENTS,
+                            CacheFlag.SOUNDBOARD_SOUNDS)
+                    .setMemberCachePolicy(MemberCacheRegistry.policy())
+                    .setChunkingFilter(ChunkingFilter.NONE)
+                    .setEventManager(new GuildContextEventManager())
                     .addEventListeners(new ReadyListener())
-                    .enableIntents(GatewayIntent.getIntents(GatewayIntent.ALL_INTENTS))
-                    .setMemberCachePolicy(MemberCachePolicy.ALL)
                     .setAudioModuleConfig(
                             new AudioModuleConfig()
                                     .withDaveSessionFactory(new JDaveSessionFactory()))

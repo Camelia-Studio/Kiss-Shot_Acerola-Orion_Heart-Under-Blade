@@ -74,7 +74,7 @@ public class MisskeyClient implements MisskeyGateway {
                 return Optional.empty();
             }
             if (json.isBlank()) {
-                logger.warn("Misskey note {}/notes/{} unavailable: empty response body", normalizedBaseUrl, id);
+                logger.warn("Misskey note on {} unavailable: empty response body", normalizedBaseUrl);
                 return Optional.empty();
             }
         }
@@ -82,10 +82,10 @@ public class MisskeyClient implements MisskeyGateway {
         Optional<MisskeyNote> note = parseUsableNote(json);
         if (note.isEmpty()) {
             logger.warn(
-                    "Misskey note {}/notes/{} unavailable: unexpected response body: {}",
+                    "Misskey note on {} unavailable: unexpected response body: {}",
                     normalizedBaseUrl,
-                    id,
-                    excerpt(json)
+                    // Une page d'erreur aide au diagnostic ; du JSON peut porter le contenu d'une note.
+                    json.stripLeading().startsWith("{") ? "(JSON)" : excerpt(json)
             );
             if (cacheHit) {
                 cache.put(cacheKey, null);
@@ -123,7 +123,7 @@ public class MisskeyClient implements MisskeyGateway {
             return response.headers().firstValue("Location")
                     .map(location -> noteUri.resolve(location).toString());
         } catch (IllegalArgumentException | IOException exception) {
-            logger.warn("Failed to find the original of Misskey note {}: {}", noteUrl, excerpt(exception.toString()));
+            logger.warn("Failed to find the original of a Misskey note: {}", exception.getClass().getSimpleName());
             return Optional.empty();
         } catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
@@ -163,9 +163,8 @@ public class MisskeyClient implements MisskeyGateway {
                 }
 
                 logger.warn(
-                        "Misskey note {}/notes/{} unavailable: HTTP {}, {}",
+                        "Misskey note on {} unavailable: HTTP {}, {}",
                         baseUrl,
-                        id,
                         response.statusCode(),
                         errorReason(response)
                 );
@@ -175,15 +174,14 @@ public class MisskeyClient implements MisskeyGateway {
             return response.body() == null ? "" : response.body();
         } catch (IllegalArgumentException | IOException exception) {
             logger.warn(
-                    "Misskey note {}/notes/{} unavailable: request failed: {}",
+                    "Misskey note on {} unavailable: request failed: {}",
                     baseUrl,
-                    id,
                     excerpt(exception.toString())
             );
             return null;
         } catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
-            logger.warn("Misskey note {}/notes/{} unavailable: request interrupted", baseUrl, id);
+            logger.warn("Misskey note on {} unavailable: request interrupted", baseUrl);
             return null;
         }
     }

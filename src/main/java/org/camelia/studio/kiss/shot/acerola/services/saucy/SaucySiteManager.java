@@ -68,24 +68,26 @@ public class SaucySiteManager {
                 }
 
                 try {
-                    logger.debug("Starting saucy match {} for site {}", match.url(), match.siteId());
+                    logger.debug("Starting saucy match for site {}", match.siteId());
                     Optional<SaucyProcessResponse> response = site.process(match).join();
                     if (response.isEmpty()) {
-                        logger.info("Ignoring saucy match {} for site {}: no response", match.url(), match.siteId());
+                        logger.info("Ignoring saucy match for site {}: no response", match.siteId());
                         continue;
                     }
 
                     SaucyProcessResponse processResponse = response.get();
                     if (processResponse.isEmpty()) {
-                        logger.info("Ignoring saucy match {} for site {}: empty response", match.url(), match.siteId());
+                        logger.info("Ignoring saucy match for site {}: empty response", match.siteId());
                         continue;
                     }
 
                     responses.add(processResponse);
                 } catch (CompletionException exception) {
-                    logger.warn("Failed to process saucy match {}", match.url(), exception.getCause());
+                    logger.warn("Failed to process saucy match for site {}: {}", match.siteId(),
+                            exception.getCause() == null ? "unknown" : exception.getCause().getClass().getSimpleName());
                 } catch (RuntimeException exception) {
-                    logger.warn("Failed to process saucy match {}", match.url(), exception);
+                    logger.warn("Failed to process saucy match for site {}: {}", match.siteId(),
+                            exception.getClass().getSimpleName());
                 }
             }
 

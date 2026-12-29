@@ -12,6 +12,7 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingService;
+import org.camelia.studio.kiss.shot.acerola.utils.Limits;
 
 import java.util.List;
 import java.util.Map;
@@ -66,6 +67,16 @@ public class PlayerManager {
         return musicManager != null && musicManager.audioPlayer.getPlayingTrack() != null;
     }
 
+    /** Le serveur peut-il lancer une musique sans dépasser le nombre global de lecteurs en cours ? */
+    public boolean hasRoomFor(Guild guild) {
+        if (isMusicPlaying(guild)) {
+            return true;
+        }
+        return musicManagers.values().stream()
+                .filter(manager -> manager.audioPlayer.getPlayingTrack() != null)
+                .count() < Limits.musicPlayers();
+    }
+
     public void cleanupGuild(Guild guild) {
         GuildMusicManager musicManager = musicManagers.remove(guild.getIdLong());
         if (musicManager != null) {
@@ -88,8 +99,10 @@ public class PlayerManager {
             @Override
             public void trackLoaded(AudioTrack track) {
                 withCurrentManager(channel.getGuild(), musicManager, () -> {
-                    musicManager.scheduler.queue(track);
-                    channel.sendMessage(ServerLocales.text(channel.getGuild(), "music.added", track.getInfo().title))
+                    String message = musicManager.scheduler.queue(track)
+                            ? ServerLocales.text(channel.getGuild(), "music.added", track.getInfo().title)
+                            : ServerLocales.text(channel.getGuild(), "music.queue-full", Limits.musicQueueSize());
+                    channel.sendMessage(message)
                             .setAllowedMentions(List.of())
                             .queue();
                 });
@@ -99,14 +112,22 @@ public class PlayerManager {
             public void playlistLoaded(AudioPlaylist playlist) {
                 withCurrentManager(channel.getGuild(), musicManager, () -> {
                     List<AudioTrack> tracks = playlist.getTracks();
-                    channel.sendMessage(
-                            ServerLocales.text(channel.getGuild(), "music.added-playlist",
-                                    playlist.getName(), tracks.size()))
+                    int added = 0;
+                    for (AudioTrack track : tracks) {
+                        if (!musicManager.scheduler.queue(track)) {
+                            break;
+                        }
+                        added++;
+                    }
+                    String message = ServerLocales.text(channel.getGuild(), "music.added-playlist",
+                            playlist.getName(), added);
+                    if (added < tracks.size()) {
+                        message += "\n" + ServerLocales.text(
+                                channel.getGuild(), "music.queue-full", Limits.musicQueueSize());
+                    }
+                    channel.sendMessage(message)
                             .setAllowedMentions(List.of())
                             .queue();
-                    for (AudioTrack track : tracks) {
-                        musicManager.scheduler.queue(track);
-                    }
                 });
             }
 

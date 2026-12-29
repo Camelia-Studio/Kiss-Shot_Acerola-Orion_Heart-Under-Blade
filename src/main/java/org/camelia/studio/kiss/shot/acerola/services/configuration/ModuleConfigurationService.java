@@ -35,6 +35,21 @@ public class ModuleConfigurationService {
      * Durée courte : une modification faite depuis le backoffice doit rester visible rapidement.
      */
     private static final Duration CACHE_TTL = Duration.ofSeconds(30);
+    /** Après un échec de l'API, ne pas la solliciter à chaque événement : chaque appel peut attendre 15 s. */
+    private static final Duration OUTAGE_PAUSE = Duration.ofSeconds(10);
+    /**
+     * Modules sans sanction ni écriture dans l'API : pendant une panne, ils continuent avec la dernière
+     * configuration connue. Les autres sont suspendus.
+     */
+    private static final Set<ModuleType> SAFE_DURING_OUTAGE = Set.of(
+            ModuleType.AUTO_ROLE,
+            ModuleType.MUSIC,
+            ModuleType.VOICE_RECORDING,
+            ModuleType.BOT_MESSAGES,
+            ModuleType.LINK_ENRICHMENT,
+            ModuleType.INTEGRATION_REMOVAL,
+            ModuleType.MEMBER_AUDIT,
+            ModuleType.EVENT_SERIES);
     private static ModuleConfigurationService instance;
 
     private final ModuleApi moduleApi;
@@ -43,6 +58,7 @@ public class ModuleConfigurationService {
     private final Clock clock;
     private final Function<Guild, ServerLocale> locales;
     private final Map<CacheKey, CachedConfiguration> cache = new ConcurrentHashMap<>();
+    private volatile Instant outageUntil = Instant.MIN;
 
     public static synchronized ModuleConfigurationService getInstance() {
         if (instance == null) {
@@ -99,6 +115,13 @@ public class ModuleConfigurationService {
     /** Sans passer par {@link #checkAccess} : les événements d'un module inactif n'ont aucun texte à rédiger. */
     public Optional<ModuleConfiguration> activeConfiguration(Guild guild, ModuleType module) {
         return resolve(guild, module).filter(configuration -> configuration.status() == ModuleStatus.ACTIVE);
+    }
+
+    /**
+     * Comme {@link #activeConfiguration}, quel que soit l'état du module. Vide : on ne sait pas.
+     */
+    public Optional<ModuleConfiguration> knownConfiguration(Guild guild, ModuleType module) {
+        return resolve(guild, module);
     }
 
     private String text(Guild guild, String key, Object... arguments) {
@@ -298,16 +321,40 @@ public class ModuleConfigurationService {
      */
     private Optional<ModuleConfiguration> resolve(Guild guild, ModuleType module) {
         try {
+            boolean outage = outageUntil.isAfter(Instant.now(clock));
+            if (outage && !SAFE_DURING_OUTAGE.contains(module)) {
+                return Optional.empty();
+            }
             ModuleConfiguration configuration = cached(guild.getId(), module);
             if (configuration == null) {
-                configuration = loadFresh(guild, module).orElse(null);
+                if (outage) {
+                    return lastKnown(guild.getId(), module);
+                }
+                try {
+                    configuration = loadFresh(guild, module).orElse(null);
+                } catch (ApiException exception) {
+                    if (!unavailable(exception)) {
+                        throw exception;
+                    }
+                    outageUntil = Instant.now(clock).plus(OUTAGE_PAUSE);
+                    logger.warn(
+                            "API indisponible : module {} du serveur {} sur sa dernière configuration connue, "
+                                    + "sanctions et écritures suspendues ({})",
+                            module,
+                            guild.getId(),
+                            exception.getMessage());
+                    return lastKnown(guild.getId(), module);
+                }
             }
             if (configuration == null) {
                 return Optional.empty();
             }
 
             ModuleConfiguration validated = validateActive(guild, configuration);
-            putInCache(guild.getId(), validated);
+            // Une configuration déjà en cache garde son échéance : l'activité du serveur ne doit pas la figer.
+            if (validated != configuration) {
+                putInCache(guild.getId(), validated);
+            }
             return Optional.of(validated);
         } catch (RuntimeException exception) {
             logger.error(
@@ -317,6 +364,19 @@ public class ModuleConfigurationService {
                     exception);
             return Optional.empty();
         }
+    }
+
+    /** Réseau coupé ou API en erreur, base de données comprise. Un refus (4xx) n'est pas une panne. */
+    private static boolean unavailable(ApiException exception) {
+        return exception.status() == ApiException.UNREACHABLE || exception.status() >= 500;
+    }
+
+    private Optional<ModuleConfiguration> lastKnown(String guildId, ModuleType module) {
+        if (!SAFE_DURING_OUTAGE.contains(module)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(cache.get(new CacheKey(guildId, module)))
+                .map(CachedConfiguration::configuration);
     }
 
     private Optional<ModuleConfiguration> loadFresh(Guild guild, ModuleType module) {
@@ -366,8 +426,8 @@ public class ModuleConfigurationService {
         if (entry == null) {
             return null;
         }
+        // Une entrée périmée reste en mémoire : elle sert de repli pendant une panne.
         if (!entry.expiresAt().isAfter(Instant.now(clock))) {
-            cache.remove(key, entry);
             return null;
         }
         return entry.configuration();

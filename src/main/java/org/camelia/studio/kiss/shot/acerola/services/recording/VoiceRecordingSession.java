@@ -196,6 +196,10 @@ public class VoiceRecordingSession {
         return mixWriter == null ? count : count + 1;
     }
 
+    Path directory() {
+        return sessionDirectory;
+    }
+
     public RecordingMode mode() {
         return mode;
     }

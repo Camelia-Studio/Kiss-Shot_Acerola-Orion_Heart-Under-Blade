@@ -15,6 +15,8 @@ import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucySiteManager;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.sites.FxTwitterSite;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.sites.MisskeySite;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.sites.PixivSite;
+import org.camelia.studio.kiss.shot.acerola.utils.ConcurrencyLimiter;
+import org.camelia.studio.kiss.shot.acerola.utils.Limits;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +31,8 @@ public class SaucyLinkEmbedListener extends ModuleAwareListener {
     private final SaucyLinkEmbedConfig config;
     private final SaucySiteManager siteManager;
     private final SaucyMessageSender sender;
+    private final ConcurrencyLimiter limiter =
+            new ConcurrencyLimiter(Limits.mediaTasks(), Limits.mediaTasksPerServer());
 
     public SaucyLinkEmbedListener() {
         super(ModuleType.LINK_ENRICHMENT);
@@ -80,6 +84,15 @@ public class SaucyLinkEmbedListener extends ModuleAwareListener {
             return;
         }
 
+        if (siteManager.match(content).isEmpty()) {
+            return;
+        }
+        String guildId = event.getGuild().getId();
+        if (!limiter.tryAcquire(guildId)) {
+            logger.info("Aperçu ignoré sur le serveur {} : trop de traitements en cours", guildId);
+            return;
+        }
+
         siteManager.process(content)
                 .thenAccept(responses -> sender.send(event.getMessage(), responses))
                 .exceptionally(error -> {
@@ -90,7 +103,8 @@ public class SaucyLinkEmbedListener extends ModuleAwareListener {
                             error
                     );
                     return null;
-                });
+                })
+                .whenComplete((ignored, error) -> limiter.release(guildId));
     }
 
     static Optional<String> ignoreReason(boolean fromGuild, boolean authorBot, String content) {
