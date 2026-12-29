@@ -10,6 +10,7 @@ import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfigurationService;
 import org.slf4j.Logger;
@@ -72,14 +73,14 @@ public class ConfigCommand implements ISlashCommand {
     public void execute(SlashCommandInteractionEvent event) {
         Member member = event.getMember();
         if (event.getGuild() == null || member == null) {
-            event.reply("Cette commande ne peut être utilisée que sur un serveur.")
+            event.reply(ServerLocales.text(null, "error.guild-only"))
                     .setEphemeral(true)
                     .queue();
             return;
         }
         String subcommand = event.getSubcommandName();
         if (subcommand == null) {
-            reply(event, "Action de configuration inconnue.");
+            reply(event, ServerLocales.text(event.getGuild(), "config.unknown-action"));
             return;
         }
 
@@ -98,11 +99,11 @@ public class ConfigCommand implements ISlashCommand {
                         member.getId()).message());
                 case CLEAR_LOG_CHANNEL -> reply(event, service.setLogChannel(
                         event.getGuild(), null, member.getId()).message());
-                default -> reply(event, "Action de configuration inconnue.");
+                default -> reply(event, ServerLocales.text(event.getGuild(), "config.unknown-action"));
             }
         } catch (RuntimeException exception) {
             logger.error("Configuration indisponible pour le serveur {}", event.getGuild().getId(), exception);
-            reply(event, "La configuration est temporairement indisponible. Réessayez plus tard.");
+            reply(event, ServerLocales.text(event.getGuild(), "config.unavailable-retry"));
         }
     }
 
@@ -110,13 +111,14 @@ public class ConfigCommand implements ISlashCommand {
         OptionMapping selected = event.getOption("module");
         List<ModuleConfiguration> configurations = service.list(event.getGuild());
         if (configurations.isEmpty()) {
-            reply(event, "Configuration de module introuvable.");
+            reply(event, ServerLocales.text(event.getGuild(), "config.not-found"));
             return;
         }
         ModuleType selectedModule = selected == null
                 ? configurations.getFirst().module()
                 : ModuleType.valueOf(selected.getAsString());
-        ConfigDashboard.View dashboard = ConfigDashboard.create(configurations, selectedModule, null);
+        ConfigDashboard.View dashboard = ConfigDashboard.create(
+                ServerLocales.of(event.getGuild()), configurations, selectedModule, null);
 
         event.replyEmbeds(dashboard.embed())
                 .addComponents(dashboard.components())

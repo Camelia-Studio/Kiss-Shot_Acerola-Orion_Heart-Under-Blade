@@ -7,6 +7,7 @@ import org.camelia.studio.kiss.shot.acerola.audio.GuildMusicManager;
 import org.camelia.studio.kiss.shot.acerola.audio.PlayerManager;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 
 import net.dv8tion.jda.api.entities.GuildVoiceState;
 import net.dv8tion.jda.api.entities.Member;
@@ -48,20 +49,20 @@ public class RepeatCommand implements ISlashCommand {
         GuildVoiceState voiceState = member.getVoiceState();
 
         if (!voiceState.inAudioChannel()) {
-            event.getHook().editOriginal("Vous devez être connecté à un salon vocal pour utiliser cette commande !")
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-in-voice"))
                     .queue();
             return;
         }
 
         AudioManager audioManager = event.getGuild().getAudioManager();
         if (!audioManager.isConnected()) {
-            event.getHook().editOriginal("Je ne suis pas connecté à un canal vocal !").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-connected")).queue();
             return;
         }
 
         if (member.getVoiceState().getChannel() != audioManager.getConnectedChannel()) {
             event.getHook()
-                    .editOriginal("Vous devez être dans le même salon vocal que moi pour utiliser cette commande !")
+                    .editOriginal(ServerLocales.text(event.getGuild(), "music.not-same-channel"))
                     .queue();
             return;
         }
@@ -74,19 +75,19 @@ public class RepeatCommand implements ISlashCommand {
                 musicManager.scheduler.setLoop(true);
                 musicManager.scheduler.setRepeat(false);
 
-                event.getHook().editOriginal("Toute la queue sera répétée !").queue();
+                event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.repeat.all")).queue();
                 break;
             case "one":
                 musicManager.scheduler.setLoop(false);
                 musicManager.scheduler.setRepeat(true);
 
-                event.getHook().editOriginal("La musique actuelle sera répétée !").queue();
+                event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.repeat.one")).queue();
                 break;
             case "off":
                 musicManager.scheduler.setLoop(false);
                 musicManager.scheduler.setRepeat(false);
 
-                event.getHook().editOriginal("La répétition a été désactivée !").queue();
+                event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.repeat.off")).queue();
                 break;
         }
     }

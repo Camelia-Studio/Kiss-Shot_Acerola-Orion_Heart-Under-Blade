@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -67,6 +68,11 @@ public class ServerApi {
         return new ServerRegistration(
                 toServer(response),
                 ServerArrival.valueOf(response.path("arrival").asText()));
+    }
+
+    public Optional<ServerLocale> findLocale(String discordId) {
+        return client.getIfExists("/servers/" + discordId)
+                .map(node -> ServerLocale.fromCode(node.path("locale").asText()));
     }
 
     public DiscordServer changeLocale(String discordId, ServerLocale locale, String actorId) {

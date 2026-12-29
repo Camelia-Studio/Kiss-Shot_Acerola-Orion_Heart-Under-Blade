@@ -4,6 +4,7 @@ import org.camelia.studio.kiss.shot.acerola.audio.GuildMusicManager;
 import org.camelia.studio.kiss.shot.acerola.audio.PlayerManager;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 
@@ -36,7 +37,7 @@ public class NowPlayingCommand implements ISlashCommand {
 
         AudioManager audioManager = event.getGuild().getAudioManager();
         if (!audioManager.isConnected()) {
-            event.getHook().editOriginal("Je ne suis pas connecté à un canal vocal !").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-connected")).queue();
             return;
         }
 
@@ -44,17 +45,17 @@ public class NowPlayingCommand implements ISlashCommand {
         AudioTrack playingTrack = musicManager.audioPlayer.getPlayingTrack();
 
         if (playingTrack == null) {
-            event.getHook().editOriginal("La file d'attente est vide.").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.empty")).queue();
             return;
         }
 
         EmbedBuilder embed = new EmbedBuilder();
-        embed.setTitle("En cours de lecture");
+        embed.setTitle(ServerLocales.text(event.getGuild(), "music.now.title"));
         embed.setColor(Color.ORANGE);
-        embed.addField("Titre", playingTrack.getInfo().title, false);
-        embed.addField("Durée", formatTime(playingTrack.getDuration()), false);
-        embed.addField("Auteur", playingTrack.getInfo().author, false);
-        embed.addField("Lien", playingTrack.getInfo().uri, false);
+        embed.addField(ServerLocales.text(event.getGuild(), "music.now.track"), playingTrack.getInfo().title, false);
+        embed.addField(ServerLocales.text(event.getGuild(), "music.now.duration"), formatTime(playingTrack.getDuration()), false);
+        embed.addField(ServerLocales.text(event.getGuild(), "music.now.author"), playingTrack.getInfo().author, false);
+        embed.addField(ServerLocales.text(event.getGuild(), "music.now.link"), playingTrack.getInfo().uri, false);
         embed.setImage(playingTrack.getInfo().artworkUrl);
 
         event.getHook().editOriginalEmbeds(embed.build()).queue();

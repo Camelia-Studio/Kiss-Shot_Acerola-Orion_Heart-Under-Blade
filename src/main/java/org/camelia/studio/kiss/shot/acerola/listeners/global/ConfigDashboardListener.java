@@ -10,6 +10,7 @@ import org.camelia.studio.kiss.shot.acerola.commands.configuration.ConfigDashboa
 import org.camelia.studio.kiss.shot.acerola.commands.configuration.ModuleConfigurationModal;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ConfigurationOperationResult;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfigurationService;
@@ -32,7 +33,7 @@ public class ConfigDashboardListener extends ListenerAdapter {
             return;
         }
         if (!event.getMember().hasPermission(Permission.MANAGE_SERVER)) {
-            event.reply("Cette configuration est réservée aux membres qui ont la permission « Gérer le serveur ».")
+            event.reply(ServerLocales.text(event.getGuild(), "config.reserved"))
                     .setEphemeral(true)
                     .queue();
             return;
@@ -59,13 +60,13 @@ public class ConfigDashboardListener extends ListenerAdapter {
             return;
         }
         if (event.getGuild() == null || event.getMember() == null) {
-            event.reply("Cette configuration ne peut être modifiée que sur un serveur.")
+            event.reply(ServerLocales.text(null, "error.guild-only"))
                     .setEphemeral(true)
                     .queue();
             return;
         }
         if (!event.getMember().hasPermission(Permission.MANAGE_SERVER)) {
-            event.reply("Cette configuration est réservée aux membres qui ont la permission « Gérer le serveur ».")
+            event.reply(ServerLocales.text(event.getGuild(), "config.reserved"))
                     .setEphemeral(true)
                     .queue();
             return;
@@ -141,7 +142,7 @@ public class ConfigDashboardListener extends ListenerAdapter {
                         hook,
                         event.getGuild(),
                         action.module(),
-                        "La configuration est temporairement indisponible.");
+                        ServerLocales.text(event.getGuild(), "config.unavailable"));
             }
         });
     }
@@ -152,10 +153,11 @@ public class ConfigDashboardListener extends ListenerAdapter {
                     .find(event.getGuild(), action.module())
                     .orElse(null);
             if (configuration == null) {
-                event.reply("Configuration de module introuvable.").setEphemeral(true).queue();
+                event.reply(ServerLocales.text(event.getGuild(), "config.not-found")).setEphemeral(true).queue();
                 return;
             }
             event.replyModal(ModuleConfigurationModal.create(
+                    ServerLocales.of(event.getGuild()),
                     event.getGuild(),
                     configuration,
                     ModuleConfigurationModal.SubmissionAction.CONFIGURE,
@@ -166,7 +168,7 @@ public class ConfigDashboardListener extends ListenerAdapter {
                     action.module(),
                     event.getGuild().getId(),
                     exception);
-            event.reply("La configuration est temporairement indisponible.")
+            event.reply(ServerLocales.text(event.getGuild(), "config.unavailable"))
                     .setEphemeral(true)
                     .queue();
         }
@@ -200,6 +202,7 @@ public class ConfigDashboardListener extends ListenerAdapter {
         try {
             List<ModuleConfiguration> configurations = ModuleConfigurationService.getInstance().list(guild);
             ConfigDashboard.View dashboard = ConfigDashboard.confirmAutoRoleCatchUp(
+                    ServerLocales.of(guild),
                     configurations,
                     ModuleType.AUTO_ROLE);
             hook.editOriginalEmbeds(dashboard.embed())
@@ -207,7 +210,7 @@ public class ConfigDashboardListener extends ListenerAdapter {
                     .queue();
         } catch (RuntimeException exception) {
             logger.error("Impossible d'afficher la confirmation de rattrapage du serveur {}", guild.getId(), exception);
-            hook.editOriginal("La configuration est temporairement indisponible.").queue();
+            hook.editOriginal(ServerLocales.text(guild, "config.unavailable")).queue();
         }
     }
 
@@ -215,17 +218,17 @@ public class ConfigDashboardListener extends ListenerAdapter {
         ModuleConfigurationService service = ModuleConfigurationService.getInstance();
         ModuleConfiguration configuration = service.activeConfiguration(guild, ModuleType.AUTO_ROLE).orElse(null);
         if (configuration == null) {
-            refresh(hook, guild, ModuleType.AUTO_ROLE, "Le rôle automatique doit être actif et valide.");
+            refresh(hook, guild, ModuleType.AUTO_ROLE, ServerLocales.text(guild, "catch-up.inactive"));
             return;
         }
         String roleId = configuration.roles(ModuleResourcePurpose.TARGET).stream().findFirst().orElse(null);
         var role = roleId == null ? null : guild.getRoleById(roleId);
         if (role == null) {
-            refresh(hook, guild, ModuleType.AUTO_ROLE, "Le rôle automatique configuré n'existe plus.");
+            refresh(hook, guild, ModuleType.AUTO_ROLE, ServerLocales.text(guild, "catch-up.role-missing"));
             return;
         }
 
-        hook.editOriginal("Rattrapage en cours…").setComponents().queue();
+        hook.editOriginal(ServerLocales.text(guild, "catch-up.running")).setComponents().queue();
         new AutoRoleCatchUpService().catchUp(guild, role, result -> {
             logger.info(
                     "Rattrapage auto-rôle demandé par {} sur {} : {} attribution(s), {} échec(s)",
@@ -246,13 +249,14 @@ public class ConfigDashboardListener extends ListenerAdapter {
         try {
             List<ModuleConfiguration> configurations = ModuleConfigurationService.getInstance()
                     .list(guild);
-            ConfigDashboard.View dashboard = ConfigDashboard.create(configurations, selected, notice);
+            ConfigDashboard.View dashboard = ConfigDashboard.create(
+                    ServerLocales.of(guild), configurations, selected, notice);
             hook.editOriginalEmbeds(dashboard.embed())
                     .setComponents(dashboard.components())
                     .queue();
         } catch (RuntimeException exception) {
             logger.error("Impossible d'actualiser le tableau de bord du serveur {}", guild.getId(), exception);
-            hook.editOriginal("La configuration est temporairement indisponible.").queue();
+            hook.editOriginal(ServerLocales.text(guild, "config.unavailable")).queue();
         }
     }
 
@@ -263,7 +267,8 @@ public class ConfigDashboardListener extends ListenerAdapter {
     ) {
         try {
             List<ModuleConfiguration> configurations = ModuleConfigurationService.getInstance().list(guild);
-            ConfigDashboard.View dashboard = ConfigDashboard.confirmDisable(configurations, selected);
+            ConfigDashboard.View dashboard = ConfigDashboard.confirmDisable(
+                    ServerLocales.of(guild), configurations, selected);
             hook.editOriginalEmbeds(dashboard.embed())
                     .setComponents(dashboard.components())
                     .queue();
@@ -272,7 +277,7 @@ public class ConfigDashboardListener extends ListenerAdapter {
                     "Impossible d'afficher la confirmation de désactivation du serveur {}",
                     guild.getId(),
                     exception);
-            hook.editOriginal("La configuration est temporairement indisponible.").queue();
+            hook.editOriginal(ServerLocales.text(guild, "config.unavailable")).queue();
         }
     }
 }

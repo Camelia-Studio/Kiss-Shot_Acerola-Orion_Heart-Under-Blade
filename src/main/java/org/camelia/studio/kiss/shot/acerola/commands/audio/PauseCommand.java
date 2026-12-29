@@ -9,6 +9,7 @@ import org.camelia.studio.kiss.shot.acerola.audio.GuildMusicManager;
 import org.camelia.studio.kiss.shot.acerola.audio.PlayerManager;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 
 import java.util.Optional;
 
@@ -35,19 +36,19 @@ public class PauseCommand implements ISlashCommand {
         GuildVoiceState voiceState = member.getVoiceState();
 
         if (!voiceState.inAudioChannel()) {
-            event.getHook().editOriginal("Vous devez être connecté à un salon vocal pour utiliser cette commande !")
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-in-voice"))
                     .queue();
             return;
         }
 
         AudioManager audioManager = event.getGuild().getAudioManager();
         if (!audioManager.isConnected()) {
-            event.getHook().editOriginal("Je ne suis pas connecté à un canal vocal !").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-connected")).queue();
             return;
         }
 
         if (member.getVoiceState().getChannel() != audioManager.getConnectedChannel()) {
-            event.getHook().editOriginal("Vous devez être dans le même salon vocal que moi pour utiliser cette commande !")
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.not-same-channel"))
                 .queue();
             return;
         }
@@ -59,10 +60,10 @@ public class PauseCommand implements ISlashCommand {
         musicManager.audioPlayer.setPaused(!isPaused);
 
         if (isPaused) {
-            event.getHook().editOriginal("La musique a été reprise !").queue();
+            event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.resumed")).queue();
             return;
         }
 
-        event.getHook().editOriginal("La musique est en pause !").queue();
+        event.getHook().editOriginal(ServerLocales.text(event.getGuild(), "music.paused")).queue();
     }
 }

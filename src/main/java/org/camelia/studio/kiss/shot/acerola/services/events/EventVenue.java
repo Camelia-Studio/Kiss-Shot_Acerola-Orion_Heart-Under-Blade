@@ -1,5 +1,7 @@
 package org.camelia.studio.kiss.shot.acerola.services.events;
 
+import org.camelia.studio.kiss.shot.acerola.utils.LocalizedException;
+
 import java.util.Optional;
 
 /**
@@ -20,7 +22,7 @@ public record EventVenue(Optional<String> channelId, String location) {
     ) {
         String location = requestedLocation.strip();
         if (requestedChannelId.isPresent() && !location.isEmpty()) {
-            throw new IllegalArgumentException("Choisissez soit un salon, soit un lieu, pas les deux.");
+            throw new LocalizedException("series.venue.both");
         }
         if (requestedChannelId.isPresent()) {
             return new EventVenue(requestedChannelId, "");
@@ -34,8 +36,7 @@ public record EventVenue(Optional<String> channelId, String location) {
         if (!settings.location().isBlank()) {
             return new EventVenue(Optional.empty(), settings.location());
         }
-        throw new IllegalArgumentException(
-                "Aucun lieu n'est réglé sur ce serveur : précisez `salon` ou `lieu` dans la commande.");
+        throw new LocalizedException("series.venue.none");
     }
 
     /**

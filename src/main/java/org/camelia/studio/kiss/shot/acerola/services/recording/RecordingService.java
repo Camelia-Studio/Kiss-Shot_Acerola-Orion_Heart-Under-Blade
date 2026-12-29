@@ -12,6 +12,7 @@ import net.dv8tion.jda.api.entities.channel.middleman.AudioChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.managers.AudioManager;
 import org.camelia.studio.kiss.shot.acerola.audio.PlayerManager;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -79,12 +80,12 @@ public class RecordingService {
             RecordingMode mode) throws IOException {
         long guildId = guild.getIdLong();
         if (recordings.containsKey(guildId)) {
-            throw new RecordingStateException("Un enregistrement est déjà en cours sur ce serveur.");
+            throw new RecordingStateException("record.already-running");
         }
 
         AudioManager audioManager = guild.getAudioManager();
         if (audioManager.isConnected() && audioManager.getConnectedChannel().getIdLong() != channel.getIdLong()) {
-            throw new RecordingStateException("Je suis déjà connecté à un autre salon vocal.");
+            throw new RecordingStateException("record.other-channel");
         }
 
         VoiceRecordingSession session = new VoiceRecordingSession(
@@ -116,12 +117,10 @@ public class RecordingService {
     public synchronized RecordingStopOutcome stopRecording(Guild guild, Member requester) throws IOException {
         ActiveRecording activeRecording = recordings.get(guild.getIdLong());
         if (activeRecording == null) {
-            throw new RecordingStateException("Aucun enregistrement n'est en cours sur ce serveur.");
+            throw new RecordingStateException("record.none-on-server");
         }
         if (!canStop(activeRecording, requester)) {
-            throw new RecordingStateException(
-                    "Seul l'auteur de l'enregistrement, un membre du salon vocal enregistré ou un administrateur "
-                            + "peut arrêter cet enregistrement.");
+            throw new RecordingStateException("record.cannot-stop");
         }
 
         RecordingStopResult result = stopRecordingInternal(guild);
@@ -149,7 +148,7 @@ public class RecordingService {
         long guildId = guild.getIdLong();
         ActiveRecording activeRecording = recordings.remove(guildId);
         if (activeRecording == null) {
-            throw new RecordingStateException("Aucun enregistrement n'est en cours sur ce serveur.");
+            throw new RecordingStateException("record.none-on-server");
         }
 
         cancelEmptyChannelTimeout(guildId);
@@ -271,11 +270,11 @@ public class RecordingService {
 
         try {
             RecordingStopResult result = stopRecordingInternal(guild);
-            String message = "Salon vocal vide depuis %d secondes, enregistrement arrêté. Durée: %s."
-                    .formatted(config.emptyChannelTimeout().toSeconds(), formatDuration(result.duration()));
+            String message = ServerLocales.text(guild, "record.empty-timeout",
+                    config.emptyChannelTimeout().toSeconds(), formatDuration(result.duration()));
             RecordingDiscordUploader.upload(activeRecording.outputChannel(), result, message, failure ->
                     activeRecording.outputChannel()
-                            .sendMessage("Impossible d'envoyer l'enregistrement: " + failure.getMessage())
+                            .sendMessage(ServerLocales.text(guild, "record.send-failed", failure.getMessage()))
                             .queue());
         } catch (Exception e) {
             logger.error("Impossible d'arrêter automatiquement l'enregistrement", e);

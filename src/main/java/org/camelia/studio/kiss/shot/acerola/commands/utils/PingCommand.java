@@ -16,6 +16,7 @@ public class PingCommand implements ISlashCommand {
 
     @Override
     public void execute(SlashCommandInteractionEvent event) {
-        event.reply("Pong !").queue();
+        event.reply(org.camelia.studio.kiss.shot.acerola.services.ServerLocales.text(event.getGuild(), "ping.reply"))
+                .queue();
     }
 }

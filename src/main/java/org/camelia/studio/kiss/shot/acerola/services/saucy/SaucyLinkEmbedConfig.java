@@ -29,7 +29,7 @@ public record SaucyLinkEmbedConfig(
     private static final int DEFAULT_MAX_EMBEDS_PER_MESSAGE = 4;
     private static final long DEFAULT_MAX_FILE_BYTES = 10_485_760L;
     private static final boolean DEFAULT_SEND_MATCHED_MESSAGE = true;
-    private static final String DEFAULT_MATCHED_MESSAGE = "Traitement du lien en cours...";
+    static final String DEFAULT_MATCHED_MESSAGE = "Traitement du lien en cours...";
     private static final String DEFAULT_PIXIV_SESSION_COOKIE = "";
     private static final int DEFAULT_PIXIV_IMAGE_LIMIT = 5;
     private static final String DEFAULT_PIXIV_UGOIRA_FORMAT = "mp4";

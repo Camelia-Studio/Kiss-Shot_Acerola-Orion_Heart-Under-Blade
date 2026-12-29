@@ -8,6 +8,7 @@ import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.utils.FileUpload;
 import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,7 +38,9 @@ public class SaucyMessageSender {
 
         boolean channelNsfw = isNsfw(sourceMessage);
         logSkippedSensitiveResponses(sourceMessage, responses, channelNsfw);
-        List<SaucyOutboundMessage> messages = prepareOutboundMessages(responses, channelNsfw);
+        List<SaucyOutboundMessage> messages = prepareOutboundMessages(
+                responses.stream().map(response -> localized(sourceMessage, response)).toList(),
+                channelNsfw);
         if (messages.isEmpty()) {
             return;
         }
@@ -80,6 +83,18 @@ public class SaucyMessageSender {
         return List.copyOf(messages);
     }
 
+    private static SaucyProcessResponse localized(Message sourceMessage, SaucyProcessResponse response) {
+        SaucyProcessResponse.Notice notice = response.notice();
+        if (notice == null) {
+            return response;
+        }
+        return new SaucyProcessResponse(
+                ServerLocales.text(sourceMessage.getGuild(), notice.key(), notice.arguments().toArray()),
+                response.embeds(),
+                response.files(),
+                response.sensitive());
+    }
+
     private void sendTemporaryMessage(
             Message sourceMessage,
             AtomicReference<Message> temporaryMessage,
@@ -89,8 +104,12 @@ public class SaucyMessageSender {
             return;
         }
 
+        // Un message réglé par l'hébergeur est envoyé tel quel ; celui par défaut suit la langue du serveur.
+        String matchedMessage = SaucyLinkEmbedConfig.DEFAULT_MATCHED_MESSAGE.equals(config.matchedMessage())
+                ? ServerLocales.text(sourceMessage.getGuild(), "saucy.processing")
+                : config.matchedMessage();
         try {
-            sourceMessage.reply(config.matchedMessage())
+            sourceMessage.reply(matchedMessage)
                     .mentionRepliedUser(false)
                     .setAllowedMentions(List.of())
                     .queue(

@@ -13,6 +13,8 @@ import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.utils.MarkdownSanitizer;
 import net.dv8tion.jda.api.utils.TimeFormat;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -36,32 +38,38 @@ public final class EventSeriesMessages {
     private EventSeriesMessages() {
     }
 
-    public static MessageEmbed preview(EventSeriesDraft draft, EventSeriesSettings settings) {
+    public static MessageEmbed preview(ServerLocale locale, EventSeriesDraft draft, EventSeriesSettings settings) {
         EventSeriesPlanner.Session first = draft.sessions().getFirst();
         EmbedBuilder embed = new EmbedBuilder()
-                .setTitle("Aperçu — " + draft.title())
+                .setTitle(Messages.get(locale, "series.preview.title", draft.title()))
                 .setColor(COLOR)
                 .setDescription(draft.sessions().stream()
                         .map(session -> line("**" + session.parts() + "**", session))
                         .collect(Collectors.joining("\n")))
-                .addField("Lieu", draft.venue().display(), true)
-                .addField("Durée", Duration.between(first.start(), first.end()).toMinutes() + " min", true)
-                .addField("Annonce", announcementSummary(draft, settings), false)
-                .setFooter("Rien n'est créé avant votre confirmation. Cet aperçu expire dans "
-                        + EventSeriesDrafts.LIFETIME.toMinutes() + " minutes.");
+                .addField(Messages.get(locale, "series.preview.venue"), draft.venue().display(), true)
+                .addField(Messages.get(locale, "series.preview.duration"),
+                        Messages.get(locale, "series.preview.duration-value",
+                                Duration.between(first.start(), first.end()).toMinutes()),
+                        true)
+                .addField(Messages.get(locale, "series.preview.announcement"),
+                        announcementSummary(locale, draft, settings), false)
+                .setFooter(Messages.get(
+                        locale, "series.preview.footer", EventSeriesDrafts.LIFETIME.toMinutes()));
         if (!first.description().isEmpty()) {
-            embed.addField("Description", first.description(), false);
+            embed.addField(Messages.get(locale, "series.preview.description"), first.description(), false);
         }
         draft.image().map(Message.Attachment::getUrl).ifPresent(embed::setImage);
         return embed.build();
     }
 
-    public static ActionRow confirmation(String draftId, int sessions) {
+    public static ActionRow confirmation(ServerLocale locale, String draftId, int sessions) {
         return ActionRow.of(
                 Button.success(
                         CREATE_PREFIX + draftId,
-                        sessions == 1 ? "Créer l'événement" : "Créer les " + sessions + " événements"),
-                Button.secondary(CANCEL_PREFIX + draftId, "Annuler"));
+                        sessions == 1
+                                ? Messages.get(locale, "series.button.create-one")
+                                : Messages.get(locale, "series.button.create-many", sessions)),
+                Button.secondary(CANCEL_PREFIX + draftId, Messages.get(locale, "series.button.cancel")));
     }
 
     /**
@@ -73,6 +81,7 @@ public final class EventSeriesMessages {
      * @param imageUrl illustration hébergée par Discord, ou {@code null}
      */
     public static List<MessageTopLevelComponent> announcement(
+            ServerLocale locale,
             EventSeriesDraft draft,
             String text,
             List<String> urls,
@@ -85,7 +94,7 @@ public final class EventSeriesMessages {
                     return line("[" + session.parts() + "](" + urls.get(index) + ")", session);
                 })
                 .collect(Collectors.joining("\n"));
-        String venue = "**Lieu**\n" + draft.venue().display();
+        String venue = "**" + Messages.get(locale, "series.announcement.venue") + "**\n" + draft.venue().display();
 
         // Discord limite le texte du message entier : les séances passent d'abord, la description en dernier.
         int remaining = MAX_TEXT_LENGTH - title.length() - sessions.length() - venue.length();
@@ -116,9 +125,10 @@ public final class EventSeriesMessages {
         return label + " — " + TimeFormat.DATE_TIME_LONG.format(session.start());
     }
 
-    private static String announcementSummary(EventSeriesDraft draft, EventSeriesSettings settings) {
+    private static String announcementSummary(
+            ServerLocale locale, EventSeriesDraft draft, EventSeriesSettings settings) {
         if (settings.announcementChannelId().isEmpty()) {
-            return "Aucune";
+            return Messages.get(locale, "series.preview.no-announcement");
         }
         String channel = "<#" + settings.announcementChannelId().get() + ">";
         String text = announcementText(settings.announcementMessage(), draft.title(), settings.mentionedRoleId());

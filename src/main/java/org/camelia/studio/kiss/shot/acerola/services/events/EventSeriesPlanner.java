@@ -1,6 +1,9 @@
 package org.camelia.studio.kiss.shot.acerola.services.events;
 
 import net.dv8tion.jda.api.entities.ScheduledEvent;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.utils.LocalizedException;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -34,9 +37,16 @@ public final class EventSeriesPlanner {
     }
 
     public static List<Session> plan(Request request, Instant now) {
+        return plan(request, now, ServerLocale.FRENCH);
+    }
+
+    /**
+     * @param locale langue du serveur, pour les noms d'événements visibles par ses membres
+     */
+    public static List<Session> plan(Request request, Instant now, ServerLocale locale) {
         String title = request.title().strip();
         if (title.isEmpty()) {
-            throw new IllegalArgumentException("Le titre est vide.");
+            throw new LocalizedException("series.title.empty");
         }
         String description = description(request.description(), request.keyword());
         int total = request.parts().stream().mapToInt(Integer::intValue).sum();
@@ -47,12 +57,10 @@ public final class EventSeriesPlanner {
         int firstPart = 1;
         for (int index = 0; index < request.parts().size(); index++) {
             int lastPart = firstPart + request.parts().get(index) - 1;
-            String parts = partsLabel(request.partLabel(), firstPart, lastPart, digits);
+            String parts = partsLabel(locale, request.partLabel(), firstPart, lastPart, digits);
             String name = title + " | " + parts;
             if (name.length() > ScheduledEvent.MAX_NAME_LENGTH) {
-                throw new IllegalArgumentException(
-                        "Le titre est trop long : « " + name + " » dépasse "
-                                + ScheduledEvent.MAX_NAME_LENGTH + " caractères.");
+                throw new LocalizedException("series.title.too-long", name, ScheduledEvent.MAX_NAME_LENGTH);
             }
             // Ajouter des jours dans le fuseau garde la même heure locale malgré les changements d'heure.
             ZonedDateTime start = firstStart.plusDays((long) index * request.intervalDays());
@@ -66,9 +74,7 @@ public final class EventSeriesPlanner {
         }
 
         if (sessions.getLast().end().isAfter(now.atZone(request.timezone()).plusYears(MAX_YEARS_AHEAD).toInstant())) {
-            throw new IllegalArgumentException(
-                    "La dernière séance est trop lointaine : Discord n'accepte pas plus de "
-                            + MAX_YEARS_AHEAD + " ans à l'avance.");
+            throw new LocalizedException("series.date.too-far", MAX_YEARS_AHEAD);
         }
         return List.copyOf(sessions);
     }
@@ -80,14 +86,12 @@ public final class EventSeriesPlanner {
         List<Integer> parts = new ArrayList<>();
         for (String value : input.strip().split("\\s*[,;+]\\s*|\\s+")) {
             if (!value.matches("\\d{1,3}") || Integer.parseInt(value) == 0) {
-                throw new IllegalArgumentException(
-                        "Les séances s'écrivent avec le nombre de parties de chacune (1 à "
-                                + MAX_PARTS_PER_SESSION + "), par exemple « 5, 4, 4 ».");
+                throw new LocalizedException("series.parts.invalid", MAX_PARTS_PER_SESSION);
             }
             parts.add(Integer.parseInt(value));
         }
         if (parts.size() > MAX_SESSIONS) {
-            throw new IllegalArgumentException("Une série compte au maximum " + MAX_SESSIONS + " séances.");
+            throw new LocalizedException("series.parts.too-many", MAX_SESSIONS);
         }
         return List.copyOf(parts);
     }
@@ -106,7 +110,7 @@ public final class EventSeriesPlanner {
                 // Heure impossible : même message que pour un format inconnu.
             }
         }
-        throw new IllegalArgumentException("L'heure s'écrit « 22:00 » ou « 22h ».");
+        throw new LocalizedException("series.time.invalid");
     }
 
     private static ZonedDateTime firstStart(Request request, Instant now) {
@@ -123,7 +127,7 @@ public final class EventSeriesPlanner {
                 throw invalidDate();
             }
             if (!start.toInstant().isAfter(now)) {
-                throw new IllegalArgumentException("La première séance est déjà passée.");
+                throw new LocalizedException("series.date.past");
             }
             return start;
         }
@@ -147,15 +151,14 @@ public final class EventSeriesPlanner {
     }
 
     private static IllegalArgumentException invalidDate() {
-        return new IllegalArgumentException(
-                "La date de début s'écrit « JJ/MM » ou « JJ/MM/AAAA », par exemple « 14/02 ».");
+        return new LocalizedException("series.date.invalid");
     }
 
-    private static String partsLabel(String label, int first, int last, int digits) {
+    private static String partsLabel(ServerLocale locale, String label, int first, int last, int digits) {
         String format = "%0" + digits + "d";
         String numbers = first == last
                 ? format.formatted(first)
-                : format.formatted(first) + " à " + format.formatted(last);
+                : Messages.get(locale, "series.parts.range", format.formatted(first), format.formatted(last));
         return label.isBlank() ? numbers : label + " " + numbers;
     }
 
@@ -165,9 +168,8 @@ public final class EventSeriesPlanner {
             text = text.isEmpty() ? keyword : text + "\n\n" + keyword;
         }
         if (text.length() > ScheduledEvent.MAX_DESCRIPTION_LENGTH) {
-            throw new IllegalArgumentException(
-                    "La description est trop longue : " + text.length() + " caractères, mot-clé du serveur compris, pour "
-                            + ScheduledEvent.MAX_DESCRIPTION_LENGTH + " au maximum.");
+            throw new LocalizedException(
+                    "series.description.too-long", text.length(), ScheduledEvent.MAX_DESCRIPTION_LENGTH);
         }
         return text;
     }

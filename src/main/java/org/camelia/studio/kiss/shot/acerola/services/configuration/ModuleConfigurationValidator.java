@@ -10,81 +10,120 @@ import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
 import org.camelia.studio.kiss.shot.acerola.models.SanctionAction;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.events.EventSeriesSettings;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.ModerationSettings;
+import org.camelia.studio.kiss.shot.acerola.utils.LocalizedException;
 
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
+/**
+ * Vérifie qu'un module peut fonctionner sur le serveur. La raison d'un refus est rédigée dans la langue du serveur :
+ * elle est affichée telle quelle et enregistrée comme cause de suspension.
+ */
 public class ModuleConfigurationValidator {
     private final BiFunction<Guild, String, Optional<GuildMessageChannel>> logChannels;
+    private final Function<Guild, ServerLocale> locales;
 
     public ModuleConfigurationValidator() {
-        this(LogChannelResolver.getInstance()::resolveNow);
+        this(LogChannelResolver.getInstance()::resolveNow, ServerLocales::of);
     }
 
     ModuleConfigurationValidator(BiFunction<Guild, String, Optional<GuildMessageChannel>> logChannels) {
+        this(logChannels, guild -> ServerLocale.FRENCH);
+    }
+
+    private ModuleConfigurationValidator(
+            BiFunction<Guild, String, Optional<GuildMessageChannel>> logChannels,
+            Function<Guild, ServerLocale> locales
+    ) {
         this.logChannels = logChannels;
+        this.locales = locales;
     }
 
     public ModuleValidationResult validate(Guild guild, ModuleConfiguration configuration) {
-        Member self = guild.getSelfMember();
+        return localized(guild, () -> check(guild, configuration));
+    }
+
+    public ModuleValidationResult validateLogChannel(Guild guild, String channelId) {
+        return localized(guild, () -> checkLogChannel(guild, channelId));
+    }
+
+    private ModuleValidationResult localized(Guild guild, Supplier<ModuleValidationResult> check) {
         try {
-            return switch (configuration.module()) {
-                case WARNINGS -> ModuleValidationResult.success();
-                case AUTO_ROLE -> validateAutoRole(guild, self, configuration);
-                case MUSIC -> hasUsableVoiceChannel(guild, self, Permission.VOICE_CONNECT, Permission.VOICE_SPEAK)
-                        ? ModuleValidationResult.success()
-                        : ModuleValidationResult.invalid("Aucun salon vocal accessible avec les permissions connexion et parole");
-                case VOICE_RECORDING -> hasUsableVoiceChannel(guild, self, Permission.VOICE_CONNECT)
-                        ? ModuleValidationResult.success()
-                        : ModuleValidationResult.invalid("Aucun salon vocal accessible avec la permission connexion");
-                case BOT_MESSAGES -> hasUsableMessageChannel(
-                        guild,
-                        self,
-                        Permission.VIEW_CHANNEL,
-                        Permission.MESSAGE_SEND,
-                        Permission.MESSAGE_HISTORY)
-                        ? ModuleValidationResult.success()
-                        : ModuleValidationResult.invalid("Aucun salon textuel accessible pour envoyer et modifier des messages");
-                case LINK_ENRICHMENT -> hasUsableMessageChannel(
-                        guild,
-                        self,
-                        Permission.VIEW_CHANNEL,
-                        Permission.MESSAGE_SEND,
-                        Permission.MESSAGE_EMBED_LINKS,
-                        Permission.MESSAGE_ATTACH_FILES)
-                        ? ModuleValidationResult.success()
-                        : ModuleValidationResult.invalid("Aucun salon textuel accessible pour publier les enrichissements");
-                case INTEGRATION_REMOVAL -> validateWatchedChannels(guild, self, configuration, true);
-                case ANTI_RAID -> validateAntiRaid(guild, self, configuration);
-                case AUTO_SANCTION_CHANNEL -> validateAutomaticSanction(guild, self, configuration, true, false);
-                case AUTO_SANCTION_ROLE -> validateAutomaticSanction(guild, self, configuration, false, true);
-                case MEMBER_AUDIT -> validateMemberAudit(guild, configuration);
-                case EVENT_SERIES -> validateEventSeries(guild, self, configuration);
-            };
+            return check.get();
+        } catch (LocalizedException exception) {
+            return ModuleValidationResult.invalid(exception.message(locales.apply(guild)));
         } catch (IllegalArgumentException exception) {
             return ModuleValidationResult.invalid(exception.getMessage());
         }
     }
 
-    public ModuleValidationResult validateLogChannel(Guild guild, String channelId) {
+    private static ModuleValidationResult refuse(String key, Object... arguments) {
+        throw new LocalizedException(key, arguments);
+    }
+
+    private ModuleValidationResult check(Guild guild, ModuleConfiguration configuration) {
+        Member self = guild.getSelfMember();
+        return switch (configuration.module()) {
+            case WARNINGS -> ModuleValidationResult.success();
+            case AUTO_ROLE -> validateAutoRole(guild, self, configuration);
+            case MUSIC -> hasUsableVoiceChannel(guild, self, Permission.VOICE_CONNECT, Permission.VOICE_SPEAK)
+                    ? ModuleValidationResult.success()
+                    : refuse("validation.music-voice");
+            case VOICE_RECORDING -> hasUsableVoiceChannel(guild, self, Permission.VOICE_CONNECT)
+                    ? ModuleValidationResult.success()
+                    : refuse("validation.recording-voice");
+            case BOT_MESSAGES -> hasUsableMessageChannel(
+                    guild,
+                    self,
+                    Permission.VIEW_CHANNEL,
+                    Permission.MESSAGE_SEND,
+                    Permission.MESSAGE_HISTORY)
+                    ? ModuleValidationResult.success()
+                    : refuse("validation.bot-messages");
+            case LINK_ENRICHMENT -> hasUsableMessageChannel(
+                    guild,
+                    self,
+                    Permission.VIEW_CHANNEL,
+                    Permission.MESSAGE_SEND,
+                    Permission.MESSAGE_EMBED_LINKS,
+                    Permission.MESSAGE_ATTACH_FILES)
+                    ? ModuleValidationResult.success()
+                    : refuse("validation.link-enrichment");
+            case INTEGRATION_REMOVAL -> validateWatchedChannels(guild, self, configuration, true);
+            case ANTI_RAID -> validateAntiRaid(guild, self, configuration);
+            case AUTO_SANCTION_CHANNEL -> validateAutomaticSanction(guild, self, configuration, true, false);
+            case AUTO_SANCTION_ROLE -> validateAutomaticSanction(guild, self, configuration, false, true);
+            case MEMBER_AUDIT -> validateMemberAudit(guild, configuration);
+            case EVENT_SERIES -> validateEventSeries(guild, self, configuration);
+        };
+    }
+
+    private ModuleValidationResult checkLogChannel(Guild guild, String channelId) {
         if (channelId == null || channelId.isBlank()) {
             return ModuleValidationResult.success();
         }
-        return validatePublicationChannel(guild, channelId, "de logs");
+        return validatePublicationChannel(guild, channelId, "validation.log-channel");
     }
 
+    /**
+     * @param usage préfixe des clés de texte de l'usage de ce salon
+     */
     private ModuleValidationResult validatePublicationChannel(Guild guild, String channelId, String usage) {
         GuildMessageChannel channel = logChannels.apply(guild, channelId).orElse(null);
         if (channel == null) {
-            return ModuleValidationResult.invalid("Le salon " + usage + " n'existe plus");
+            return refuse(usage + ".missing");
         }
         // Un fil archivé reste valable : Discord le rouvre quand le bot y publie.
         if (channel instanceof ThreadChannel thread && thread.isLocked()) {
-            return ModuleValidationResult.invalid("Le fil " + usage + " est verrouillé");
+            return refuse(usage + ".locked");
         }
         if (!hasMessageChannelPermissions(
                 guild.getSelfMember(),
@@ -92,7 +131,7 @@ public class ModuleConfigurationValidator {
                 Permission.VIEW_CHANNEL,
                 Permission.MESSAGE_SEND,
                 Permission.MESSAGE_EMBED_LINKS)) {
-            return ModuleValidationResult.invalid("Permissions insuffisantes dans le salon " + usage);
+            return refuse(usage + ".permissions");
         }
         return ModuleValidationResult.success();
     }
@@ -104,30 +143,29 @@ public class ModuleConfigurationValidator {
     ) {
         EventSeriesSettings settings = EventSeriesSettings.from(configuration);
         if (!self.hasPermission(Permission.CREATE_SCHEDULED_EVENTS)) {
-            return ModuleValidationResult.invalid("Le bot n'a pas la permission « Créer des événements »");
+            return refuse("validation.events.permission");
         }
 
         if (settings.venueChannelId().isPresent()) {
             GuildChannel venue = guild.getGuildChannelById(settings.venueChannelId().get());
             if (venue == null) {
-                return ModuleValidationResult.invalid("Le salon des séances n'existe plus");
+                return refuse("validation.venue.missing");
             }
             if (!venue.getType().isAudio()) {
-                return ModuleValidationResult.invalid("Le salon des séances doit être vocal ou de conférence");
+                return refuse("validation.venue.not-audio");
             }
             if (!self.hasPermission(venue, EventSeriesSettings.venuePermissions(venue.getType()))) {
-                return ModuleValidationResult.invalid(venue.getType() == ChannelType.STAGE
-                        ? "Le bot doit être modérateur de la conférence des séances (gérer le salon, "
-                                + "rendre muet et déplacer des membres)"
-                        : "Permissions insuffisantes dans le salon des séances");
+                return refuse(venue.getType() == ChannelType.STAGE
+                        ? "validation.venue.stage"
+                        : "validation.venue.permissions");
             }
         }
 
         if (settings.mentionedRoleId().isPresent() && guild.getRoleById(settings.mentionedRoleId().get()) == null) {
-            return ModuleValidationResult.invalid("Le rôle à mentionner n'existe plus");
+            return refuse("validation.mentioned-role.missing");
         }
         return settings.announcementChannelId().isPresent()
-                ? validatePublicationChannel(guild, settings.announcementChannelId().get(), "d'annonce")
+                ? validatePublicationChannel(guild, settings.announcementChannelId().get(), "validation.announcement")
                 : ModuleValidationResult.success();
     }
 
@@ -138,15 +176,15 @@ public class ModuleConfigurationValidator {
     ) {
         Set<String> targetRoleIds = configuration.roles(ModuleResourcePurpose.TARGET);
         if (targetRoleIds.size() != 1) {
-            return ModuleValidationResult.invalid("Un rôle automatique doit être configuré");
+            return refuse("validation.auto-role.required");
         }
 
         Role role = guild.getRoleById(targetRoleIds.iterator().next());
         if (role == null) {
-            return ModuleValidationResult.invalid("Le rôle automatique configuré n'existe plus");
+            return refuse("validation.auto-role.missing");
         }
         if (!self.hasPermission(Permission.MANAGE_ROLES) || !self.canInteract(role)) {
-            return ModuleValidationResult.invalid("Le bot ne peut pas attribuer le rôle automatique configuré");
+            return refuse("validation.auto-role.forbidden");
         }
         return ModuleValidationResult.success();
     }
@@ -159,16 +197,16 @@ public class ModuleConfigurationValidator {
     ) {
         Set<String> channelIds = configuration.channels(ModuleResourcePurpose.WATCHED);
         if (channelIds.isEmpty()) {
-            return ModuleValidationResult.invalid("Au moins un salon doit être configuré");
+            return refuse("validation.channel.required");
         }
         for (String channelId : channelIds) {
             GuildChannel channel = guild.getGuildChannelById(channelId);
             if (!(channel instanceof GuildMessageChannel messageChannel)) {
-                return ModuleValidationResult.invalid("Un salon configuré n'existe plus ou n'est pas textuel");
+                return refuse("validation.channel.missing");
             }
             if (!self.hasPermission(messageChannel, Permission.VIEW_CHANNEL)
                     || (requireMessageManagement && !self.hasPermission(messageChannel, Permission.MESSAGE_MANAGE))) {
-                return ModuleValidationResult.invalid("Permissions insuffisantes dans un salon configuré");
+                return refuse("validation.channel.permissions");
             }
         }
         return ModuleValidationResult.success();
@@ -184,7 +222,7 @@ public class ModuleConfigurationValidator {
 
         ModerationSettings.AntiRaid settings = ModerationSettings.antiRaid(configuration);
         if (!settings.recentAccountEnabled() && !settings.mentionSpamEnabled()) {
-            return ModuleValidationResult.invalid("Au moins une règle anti-raid doit être activée");
+            return refuse("validation.anti-raid.no-rule");
         }
         if (settings.recentAccountEnabled()) {
             ModuleValidationResult permission = validateActionPermission(self, settings.recentAccountAction());
@@ -194,7 +232,7 @@ public class ModuleConfigurationValidator {
             ModuleValidationResult permission = validateActionPermission(self, settings.mentionAction());
             if (!permission.valid()) return permission;
             if (settings.deleteMentionMessage() && !self.hasPermission(Permission.MESSAGE_MANAGE)) {
-                return ModuleValidationResult.invalid("Le bot ne peut pas supprimer les messages déclencheurs");
+                return refuse("validation.anti-raid.delete");
             }
         }
         return validateProtectedRoles(guild, configuration);
@@ -203,14 +241,14 @@ public class ModuleConfigurationValidator {
     private ModuleValidationResult validateMemberAudit(Guild guild, ModuleConfiguration configuration) {
         Set<String> logChannelIds = configuration.channels(ModuleResourcePurpose.LOG);
         if (logChannelIds.size() != 1) {
-            return ModuleValidationResult.invalid("Un salon de logs doit être configuré pour ce module");
+            return refuse("validation.audit.log-required");
         }
-        ModuleValidationResult logChannel = validateLogChannel(guild, logChannelIds.iterator().next());
+        ModuleValidationResult logChannel = checkLogChannel(guild, logChannelIds.iterator().next());
         if (!logChannel.valid()) return logChannel;
 
         ModerationSettings.MemberAudit settings = ModerationSettings.memberAudit(configuration);
         if (!settings.watchNickname() && !settings.watchAvatar()) {
-            return ModuleValidationResult.invalid("Au moins un élément (pseudo ou avatar) doit être surveillé");
+            return refuse("validation.audit.nothing");
         }
         return ModuleValidationResult.success();
     }
@@ -227,7 +265,7 @@ public class ModuleConfigurationValidator {
 
         ModerationSettings.AutomaticSanction settings = ModerationSettings.automaticSanction(configuration);
         if (settings.action().isEmpty()) {
-            return ModuleValidationResult.invalid("Une action doit être choisie explicitement");
+            return refuse("validation.sanction.no-action");
         }
         ModuleValidationResult permission = validateActionPermission(self, settings.action().get());
         if (!permission.valid()) return permission;
@@ -243,12 +281,12 @@ public class ModuleConfigurationValidator {
         if (requireRole) {
             Set<String> roleIds = configuration.roles(ModuleResourcePurpose.WATCHED);
             if (roleIds.isEmpty()) {
-                return ModuleValidationResult.invalid("Au moins un rôle déclencheur doit être configuré");
+                return refuse("validation.trigger-role.required");
             }
             for (String roleId : roleIds) {
                 Role role = guild.getRoleById(roleId);
                 if (role == null) {
-                    return ModuleValidationResult.invalid("Un rôle déclencheur configuré n'existe plus");
+                    return refuse("validation.trigger-role.missing");
                 }
             }
         }
@@ -260,9 +298,9 @@ public class ModuleConfigurationValidator {
             ModuleConfiguration configuration
     ) {
         if (configuration.logChannelId() == null || configuration.logChannelId().isBlank()) {
-            return ModuleValidationResult.invalid("Un salon de logs est obligatoire pour ce module");
+            return refuse("validation.log-channel.required");
         }
-        return validateLogChannel(guild, configuration.logChannelId());
+        return checkLogChannel(guild, configuration.logChannelId());
     }
 
     private ModuleValidationResult validateActionPermission(Member self, SanctionAction action) {
@@ -273,7 +311,7 @@ public class ModuleConfigurationValidator {
             case BAN -> Permission.BAN_MEMBERS;
         };
         if (permission != null && !self.hasPermission(permission)) {
-            return ModuleValidationResult.invalid("Le bot ne possède pas la permission requise : " + permission.getName());
+            return refuse("validation.permission", permission.getName());
         }
         return ModuleValidationResult.success();
     }
@@ -281,7 +319,7 @@ public class ModuleConfigurationValidator {
     private ModuleValidationResult validateProtectedRoles(Guild guild, ModuleConfiguration configuration) {
         for (String roleId : configuration.roles(ModuleResourcePurpose.PROTECTED)) {
             if (guild.getRoleById(roleId) == null) {
-                return ModuleValidationResult.invalid("Un rôle protégé configuré n'existe plus");
+                return refuse("validation.protected-role.missing");
             }
         }
         return ModuleValidationResult.success();

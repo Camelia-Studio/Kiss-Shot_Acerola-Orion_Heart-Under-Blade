@@ -3,6 +3,7 @@ package org.camelia.studio.kiss.shot.acerola.services.moderation;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleSetting;
 import org.camelia.studio.kiss.shot.acerola.models.SanctionAction;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
+import org.camelia.studio.kiss.shot.acerola.utils.LocalizedException;
 
 import java.time.Duration;
 import java.util.EnumMap;
@@ -107,7 +108,7 @@ public final class ModerationSettings {
     private static String required(Map<ModuleSetting, String> values, ModuleSetting key) {
         String raw = values.get(key);
         if (raw == null) {
-            throw new IllegalArgumentException("Réglage manquant : " + key);
+            throw new LocalizedException("series.setting.missing", key);
         }
         return raw;
     }
@@ -127,7 +128,7 @@ public final class ModerationSettings {
     private static boolean bool(Map<ModuleSetting, String> values, ModuleSetting key) {
         String raw = required(values, key);
         if (!raw.equalsIgnoreCase("true") && !raw.equalsIgnoreCase("false")) {
-            throw new IllegalArgumentException("Réglage booléen invalide : " + key);
+            throw new LocalizedException("setting.boolean", key);
         }
         return Boolean.parseBoolean(raw);
     }
@@ -135,7 +136,7 @@ public final class ModerationSettings {
     private static int positiveInt(Map<ModuleSetting, String> values, ModuleSetting key) {
         int value = integer(values, key);
         if (value <= 0) {
-            throw new IllegalArgumentException("Le réglage " + key + " doit être positif");
+            throw new LocalizedException("series.setting.positive", key);
         }
         return value;
     }
@@ -143,7 +144,7 @@ public final class ModerationSettings {
     private static int nonNegativeInt(Map<ModuleSetting, String> values, ModuleSetting key) {
         int value = integer(values, key);
         if (value < 0) {
-            throw new IllegalArgumentException("Le réglage " + key + " ne peut pas être négatif");
+            throw new LocalizedException("setting.negative", key);
         }
         return value;
     }
@@ -156,7 +157,7 @@ public final class ModerationSettings {
         try {
             return Integer.parseInt(required(values, key));
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Réglage numérique invalide : " + key, exception);
+            throw new LocalizedException("series.setting.number", key);
         }
     }
 

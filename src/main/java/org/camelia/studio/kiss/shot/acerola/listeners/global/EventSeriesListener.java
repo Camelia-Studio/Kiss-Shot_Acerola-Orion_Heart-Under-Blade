@@ -7,6 +7,9 @@ import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.InteractionHook;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfigurationService;
 import org.camelia.studio.kiss.shot.acerola.services.events.EventSeriesDraft;
 import org.camelia.studio.kiss.shot.acerola.services.events.EventSeriesDrafts;
@@ -38,9 +41,10 @@ public class EventSeriesListener extends ListenerAdapter {
         Guild guild = event.getGuild();
         Member member = event.getMember();
         if (guild == null || member == null) {
-            event.reply("Cette action ne peut être utilisée que sur un serveur.").setEphemeral(true).queue();
+            event.reply(ServerLocales.text(null, "error.guild-only")).setEphemeral(true).queue();
             return;
         }
+        ServerLocale locale = ServerLocales.of(guild);
 
         String draftId = id.substring(create
                 ? EventSeriesMessages.CREATE_PREFIX.length()
@@ -51,30 +55,31 @@ public class EventSeriesListener extends ListenerAdapter {
         event.deferEdit().queue(hook -> {
             if (draft.isEmpty()) {
                 // Un second clic pendant la création ne doit pas remplacer son compte rendu.
-                hook.sendMessage("Cet aperçu a expiré ou a déjà été utilisé. Relancez `/serie` si besoin.")
+                hook.sendMessage(Messages.get(locale, "series.expired"))
                         .setEphemeral(true)
                         .queue();
             } else if (!create) {
-                finish(hook, "Série annulée : rien n'a été créé.");
+                finish(hook, Messages.get(locale, "series.cancelled"));
             } else if (!member.hasPermission(Permission.CREATE_SCHEDULED_EVENTS)) {
-                finish(hook, "Vous n'avez plus la permission de créer des événements.");
+                finish(hook, Messages.get(locale, "series.permission-lost"));
             } else {
-                create(hook, guild, member, draft.get());
+                create(hook, guild, member, draft.get(), locale);
             }
         });
     }
 
-    private void create(InteractionHook hook, Guild guild, Member member, EventSeriesDraft draft) {
+    private void create(
+            InteractionHook hook, Guild guild, Member member, EventSeriesDraft draft, ServerLocale locale) {
         try {
             Optional<EventSeriesSettings> settings = ModuleConfigurationService.getInstance()
                     .activeConfiguration(guild, ModuleType.EVENT_SERIES)
                     .map(EventSeriesSettings::from);
             if (settings.isEmpty()) {
-                finish(hook, "Le module n'est plus actif sur ce serveur : rien n'a été créé.");
+                finish(hook, Messages.get(locale, "series.inactive-nothing-created"));
                 return;
             }
 
-            hook.editOriginal("Création en cours…").setComponents().queue();
+            hook.editOriginal(Messages.get(locale, "series.creating")).setComponents().queue();
             logger.info(
                     "Série de {} événement(s) demandée par {} sur le serveur {}",
                     draft.sessions().size(),
@@ -86,11 +91,11 @@ public class EventSeriesListener extends ListenerAdapter {
                 }
                 finish(hook, error == null
                         ? report
-                        : "La création a échoué avant le premier événement : rien n'a été créé.");
+                        : Messages.get(locale, "series.failed-before-first"));
             });
         } catch (RuntimeException exception) {
             logger.error("Création d'une série impossible sur le serveur {}", guild.getId(), exception);
-            finish(hook, "La configuration est temporairement indisponible : rien n'a été créé.");
+            finish(hook, Messages.get(locale, "series.config-unavailable"));
         }
     }
 

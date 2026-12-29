@@ -5,6 +5,7 @@ import net.dv8tion.jda.api.entities.channel.ChannelType;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleSetting;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
+import org.camelia.studio.kiss.shot.acerola.utils.LocalizedException;
 
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -70,7 +71,7 @@ public record EventSeriesSettings(
 
     private static Optional<String> single(Set<String> ids) {
         if (ids.size() > 1) {
-            throw new IllegalArgumentException("Un seul salon ou rôle est possible par usage");
+            throw new LocalizedException("series.setting.single");
         }
         return ids.stream().findFirst();
     }
@@ -79,7 +80,7 @@ public record EventSeriesSettings(
         try {
             return LocalTime.parse(required(values, ModuleSetting.EVENT_SERIES_START_TIME));
         } catch (DateTimeException exception) {
-            throw new IllegalArgumentException("L'heure de début des séances est invalide", exception);
+            throw new LocalizedException("series.setting.start-time");
         }
     }
 
@@ -87,7 +88,7 @@ public record EventSeriesSettings(
         try {
             return ZoneId.of(required(values, ModuleSetting.EVENT_SERIES_TIMEZONE));
         } catch (DateTimeException exception) {
-            throw new IllegalArgumentException("Le fuseau horaire est inconnu du bot", exception);
+            throw new LocalizedException("series.setting.timezone");
         }
     }
 
@@ -98,15 +99,15 @@ public record EventSeriesSettings(
                 return value;
             }
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Réglage numérique invalide : " + key, exception);
+            throw new LocalizedException("series.setting.number", key);
         }
-        throw new IllegalArgumentException("Le réglage " + key + " doit être positif");
+        throw new LocalizedException("series.setting.positive", key);
     }
 
     private static String required(Map<ModuleSetting, String> values, ModuleSetting key) {
         String value = values.get(key);
         if (value == null) {
-            throw new IllegalArgumentException("Réglage manquant : " + key);
+            throw new LocalizedException("series.setting.missing", key);
         }
         return value;
     }

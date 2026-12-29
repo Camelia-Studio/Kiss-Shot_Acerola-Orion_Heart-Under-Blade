@@ -8,11 +8,24 @@ public record SaucyProcessResponse(
         String text,
         List<MessageEmbed> embeds,
         List<SaucyFileAttachment> files,
-        boolean sensitive
+        boolean sensitive,
+        Notice notice
 ) {
     public SaucyProcessResponse {
         embeds = List.copyOf(embeds);
         files = List.copyOf(files);
+    }
+
+    public SaucyProcessResponse(
+            String text, List<MessageEmbed> embeds, List<SaucyFileAttachment> files, boolean sensitive) {
+        this(text, embeds, files, sensitive, null);
+    }
+
+    /**
+     * Explication à traduire dans la langue du serveur au moment de l'envoi ; {@code text} en porte la version
+     * française, la langue n'étant pas connue des sites.
+     */
+    public record Notice(String key, List<Object> arguments) {
     }
 
     public boolean isEmpty() {

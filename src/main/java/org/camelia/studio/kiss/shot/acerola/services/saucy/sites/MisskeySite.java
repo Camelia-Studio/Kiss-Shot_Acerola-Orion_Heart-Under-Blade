@@ -3,6 +3,8 @@ package org.camelia.studio.kiss.shot.acerola.services.saucy.sites;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.MessageEmbed;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyLinkCache;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyLinkEmbedConfig;
 import org.camelia.studio.kiss.shot.acerola.services.saucy.SaucyMatch;
@@ -33,11 +35,8 @@ public class MisskeySite implements SaucySite {
     private static final int MAX_DESCRIPTION_LENGTH = 4_096;
     private static final String DESCRIPTION_TRUNCATION_SUFFIX = "...";
     // Les chevrons empêchent Discord d'afficher lui-même un aperçu, qui pourrait être sensible.
-    private static final String INSTANCE_NOT_ALLOWED_MESSAGE =
-            "Aperçu impossible : cette note vient de `%s`, une instance qui n'est pas dans la liste autorisée.\n"
-                    + "Note d'origine : <%s>";
-    private static final String RESTRICTED_BY_USER_MESSAGE =
-            "Aperçu impossible : l'auteur demande d'être connecté pour voir cette note.";
+    private static final String INSTANCE_NOT_ALLOWED_KEY = "saucy.misskey.not-allowed";
+    private static final String RESTRICTED_BY_USER_KEY = "saucy.misskey.restricted";
 
     private final MisskeyGateway gateway;
     private final List<String> allowedDomains;
@@ -85,7 +84,7 @@ public class MisskeySite implements SaucySite {
                 return processSynchronously(match);
             } catch (MisskeyRestrictedByUserException restricted) {
                 logger.info("Misskey note {} unavailable: {}", match.url(), restricted.getMessage());
-                return Optional.of(notice(RESTRICTED_BY_USER_MESSAGE));
+                return Optional.of(notice(RESTRICTED_BY_USER_KEY));
             } catch (RuntimeException exception) {
                 logger.warn("Failed to build Misskey preview for {}", match.url(), exception);
                 return Optional.empty();
@@ -176,8 +175,13 @@ public class MisskeySite implements SaucySite {
     /**
      * Réponse sans aperçu : sans explication dans le salon, la personne croirait à une panne du bot.
      */
-    private static SaucyProcessResponse notice(String text) {
-        return new SaucyProcessResponse(text, List.of(), List.of(), false);
+    private static SaucyProcessResponse notice(String key, Object... arguments) {
+        return new SaucyProcessResponse(
+                Messages.get(ServerLocale.FRENCH, key, arguments),
+                List.of(),
+                List.of(),
+                false,
+                new SaucyProcessResponse.Notice(key, List.of(arguments)));
     }
 
     private Optional<SaucyProcessResponse> originalNotAllowed(SaucyMatch match, String originalUrl) {
@@ -193,7 +197,7 @@ public class MisskeySite implements SaucySite {
                 instance,
                 originalUrl
         );
-        return Optional.of(notice(INSTANCE_NOT_ALLOWED_MESSAGE.formatted(instance, originalUrl)));
+        return Optional.of(notice(INSTANCE_NOT_ALLOWED_KEY, instance, originalUrl));
     }
 
     private static List<MessageEmbed> embeds(

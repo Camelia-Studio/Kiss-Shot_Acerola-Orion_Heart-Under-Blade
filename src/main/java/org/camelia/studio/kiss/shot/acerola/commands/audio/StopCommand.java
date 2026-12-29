@@ -4,6 +4,7 @@ import org.camelia.studio.kiss.shot.acerola.audio.GuildMusicManager;
 import org.camelia.studio.kiss.shot.acerola.audio.PlayerManager;
 import org.camelia.studio.kiss.shot.acerola.interfaces.ISlashCommand;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.recording.RecordingService;
 
 import net.dv8tion.jda.api.entities.GuildVoiceState;
@@ -34,19 +35,19 @@ public class StopCommand implements ISlashCommand {
         // Vérifier si l'utilisateur est dans un canal vocal
         GuildVoiceState voiceState = event.getMember().getVoiceState();
         if (!voiceState.inAudioChannel()) {
-            event.reply("Vous devez être dans un canal vocal pour utiliser cette commande !").queue();
+            event.reply(ServerLocales.text(event.getGuild(), "music.not-in-voice")).queue();
             return;
         }
 
         // Vérifier si le bot est dans le même canal vocal
         AudioManager audioManager = event.getGuild().getAudioManager();
         if (!audioManager.isConnected()) {
-            event.reply("Je ne suis pas connecté à un canal vocal !").queue();
+            event.reply(ServerLocales.text(event.getGuild(), "music.not-connected")).queue();
             return;
         }
 
         if (voiceState.getChannel() != audioManager.getConnectedChannel()) {
-            event.reply("Vous devez être dans le même canal vocal que moi !").queue();
+            event.reply(ServerLocales.text(event.getGuild(), "music.not-same-channel")).queue();
             return;
         }
 
@@ -55,14 +56,14 @@ public class StopCommand implements ISlashCommand {
         musicManager.audioPlayer.stopTrack();
 
         if (RecordingService.getInstance().hasActiveRecording(event.getGuild().getIdLong())) {
-            event.reply("Musique arrêtée. Je reste connecté car un enregistrement est en cours.").queue();
+            event.reply(ServerLocales.text(event.getGuild(), "music.stopped-recording")).queue();
             return;
         }
 
         // Déconnecter le bot
         audioManager.closeAudioConnection();
 
-        event.reply("Musique arrêtée et déconnexion du canal vocal.").queue();
+        event.reply(ServerLocales.text(event.getGuild(), "music.stopped")).queue();
     }
 
 }

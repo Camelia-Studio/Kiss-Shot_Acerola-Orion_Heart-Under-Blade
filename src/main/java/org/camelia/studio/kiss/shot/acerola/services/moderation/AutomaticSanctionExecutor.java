@@ -6,6 +6,9 @@ import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.requests.restaction.AuditableRestAction;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
 import org.camelia.studio.kiss.shot.acerola.models.SanctionAction;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.LogChannelResolver;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
 import org.slf4j.Logger;
@@ -37,22 +40,24 @@ public class AutomaticSanctionExecutor {
             return;
         }
 
+        ServerLocale locale = ServerLocales.of(member.getGuild());
         if (deleteTriggerMessage && triggerMessage != null) {
-            deleteTrigger(triggerMessage, configuration, member, rule);
+            deleteTrigger(locale, triggerMessage, configuration, member, rule);
         }
 
         if (action == SanctionAction.LOG_ONLY) {
-            sendLog(configuration, member, action, rule, details, null);
+            sendLog(locale, configuration, member, action, rule, details, null);
             return;
         }
         if (!member.getGuild().getSelfMember().canInteract(member)) {
             sendLog(
+                    locale,
                     configuration,
                     member,
                     action,
                     rule,
                     details,
-                    "La hiérarchie des rôles empêche le bot d'agir sur ce membre");
+                    Messages.get(locale, "sanction.hierarchy"));
             return;
         }
 
@@ -63,38 +68,41 @@ public class AutomaticSanctionExecutor {
             case LOG_ONLY -> throw new IllegalStateException("Action de journalisation déjà traitée");
         };
 
-        restAction.reason("Sanction automatique : " + rule).queue(
+        restAction.reason(Messages.get(locale, "sanction.audit-reason", rule)).queue(
                 ignored -> {
                     logger.info("Sanction automatique {} appliquée à {} : {}", action, member.getId(), rule);
-                    sendLog(configuration, member, action, rule, details, null);
+                    sendLog(locale, configuration, member, action, rule, details, null);
                 },
                 error -> {
                     logger.error("Échec de la sanction automatique {} pour {}", action, member.getId(), error);
-                    sendLog(configuration, member, action, rule, details, error.getMessage());
+                    sendLog(locale, configuration, member, action, rule, details, error.getMessage());
                 });
     }
 
     private void deleteTrigger(
+            ServerLocale locale,
             Message message,
             ModuleConfiguration configuration,
             Member member,
             String rule
     ) {
-        message.delete().reason("Suppression configurée pour une sanction automatique").queue(
+        message.delete().reason(Messages.get(locale, "sanction.delete-reason")).queue(
                 ignored -> logger.debug("Message déclencheur {} supprimé", message.getId()),
                 error -> {
                     logger.error("Impossible de supprimer le message déclencheur {}", message.getId(), error);
                     sendLog(
+                            locale,
                             configuration,
                             member,
                             SanctionAction.LOG_ONLY,
                             rule,
-                            "Le message déclencheur n'a pas pu être supprimé",
+                            Messages.get(locale, "sanction.delete-failed"),
                             error.getMessage());
                 });
     }
 
     private void sendLog(
+            ServerLocale locale,
             ModuleConfiguration configuration,
             Member member,
             SanctionAction action,
@@ -104,14 +112,16 @@ public class AutomaticSanctionExecutor {
     ) {
         boolean success = errorReason == null;
         EmbedBuilder embed = new EmbedBuilder()
-                .setTitle(success ? "Modération automatique — Succès" : "Modération automatique — Échec")
+                .setTitle(Messages.get(locale, success ? "sanction.success" : "sanction.failure"))
                 .setColor(success ? COLOR_SUCCESS : COLOR_FAILURE)
-                .addField("Utilisateur", member.getUser().getName() + " (" + member.getId() + ")", true)
-                .addField("Action", actionLabel(action), true)
-                .addField("Règle", rule, false)
-                .addField("Détails", details, false);
+                .addField(Messages.get(locale, "sanction.user"),
+                        member.getUser().getName() + " (" + member.getId() + ")", true)
+                .addField(Messages.get(locale, "sanction.action"),
+                        Messages.get(locale, "modal.action." + action.name()), true)
+                .addField(Messages.get(locale, "sanction.rule"), rule, false)
+                .addField(Messages.get(locale, "sanction.details"), details, false);
         if (!success) {
-            embed.addField("Raison de l'échec", errorReason, false);
+            embed.addField(Messages.get(locale, "sanction.error"), errorReason, false);
         }
         LogChannelResolver.getInstance().resolve(member.getGuild(), configuration.logChannelId())
                 .thenAccept(logChannel -> logChannel.ifPresentOrElse(
@@ -125,14 +135,5 @@ public class AutomaticSanctionExecutor {
                     logger.error("Impossible d'écrire dans le salon de logs", error);
                     return null;
                 });
-    }
-
-    private String actionLabel(SanctionAction action) {
-        return switch (action) {
-            case LOG_ONLY -> "Journalisation uniquement";
-            case TIMEOUT -> "Exclusion temporaire";
-            case KICK -> "Expulsion";
-            case BAN -> "Bannissement";
-        };
     }
 }

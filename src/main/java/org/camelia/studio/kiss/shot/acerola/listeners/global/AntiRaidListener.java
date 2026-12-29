@@ -7,6 +7,7 @@ import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import org.camelia.studio.kiss.shot.acerola.listeners.ModuleAwareListener;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
 import org.camelia.studio.kiss.shot.acerola.services.AntiRaidService;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.ModuleConfiguration;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.AutomaticSanctionExecutor;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.ModerationSettings;
@@ -50,8 +51,8 @@ public class AntiRaidListener extends ModuleAwareListener {
                 Duration.ofDays(settings.recentAccountMaximumAgeDays()))) return;
 
         long accountAgeDays = Duration.between(createdAt, now).toDays();
-        String details = "Compte créé il y a " + accountAgeDays
-                + " jour(s), seuil minimum " + settings.recentAccountMaximumAgeDays() + " jour(s)";
+        String details = ServerLocales.text(event.getGuild(), "sanction.rule.recent-account.details",
+                accountAgeDays, settings.recentAccountMaximumAgeDays());
         sanctionExecutor.execute(
                 member,
                 null,
@@ -60,7 +61,7 @@ public class AntiRaidListener extends ModuleAwareListener {
                 settings.recentAccountTimeout(),
                 0,
                 false,
-                "Compte Discord trop récent",
+                ServerLocales.text(event.getGuild(), "sanction.rule.recent-account"),
                 details);
     }
 
@@ -90,7 +91,8 @@ public class AntiRaidListener extends ModuleAwareListener {
 
         if (!result.thresholdReached()) return;
 
-        String details = result.totalMentions() + " mention(s) utilisateur/rôle dans la fenêtre anti-spam";
+        String details = ServerLocales.text(
+                event.getGuild(), "sanction.rule.mention-spam.details", result.totalMentions());
         sanctionExecutor.execute(
                 member,
                 event.getMessage(),
@@ -99,7 +101,7 @@ public class AntiRaidListener extends ModuleAwareListener {
                 settings.mentionTimeout(),
                 0,
                 settings.deleteMentionMessage(),
-                "Spam de mentions",
+                ServerLocales.text(event.getGuild(), "sanction.rule.mention-spam"),
                 details);
     }
 }

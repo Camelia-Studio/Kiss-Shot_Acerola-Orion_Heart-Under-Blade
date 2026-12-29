@@ -11,7 +11,10 @@ import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction;
 import net.dv8tion.jda.api.requests.restaction.ScheduledEventAction;
 import net.dv8tion.jda.api.utils.ImageProxy;
+import org.camelia.studio.kiss.shot.acerola.models.ServerLocale;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.configuration.LogChannelResolver;
+import org.camelia.studio.kiss.shot.acerola.utils.Messages;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,16 +43,16 @@ public class EventSeriesService {
      * @return le compte rendu destiné à l'auteur de la commande
      */
     public CompletableFuture<String> create(Guild guild, EventSeriesDraft draft, EventSeriesSettings settings) {
+        ServerLocale locale = ServerLocales.of(guild);
         if (!draft.sessions().getFirst().start().isAfter(Instant.now())) {
-            return CompletableFuture.completedFuture("La première séance est déjà passée : rien n'a été créé.");
+            return CompletableFuture.completedFuture(Messages.get(locale, "series.report.past"));
         }
         GuildChannel venue = null;
         if (draft.venue().channelId().isPresent()) {
             venue = guild.getGuildChannelById(draft.venue().channelId().get());
             if (venue == null || !guild.getSelfMember().hasPermission(
                     venue, EventSeriesSettings.venuePermissions(venue.getType()))) {
-                return CompletableFuture.completedFuture(
-                        "Je n'ai plus accès au salon des séances : rien n'a été créé.");
+                return CompletableFuture.completedFuture(Messages.get(locale, "series.report.venue-lost"));
             }
         }
 
@@ -58,8 +61,7 @@ public class EventSeriesService {
             long planned = events.stream().filter(EventSeriesService::countsTowardsLimit).count();
             if (planned + draft.sessions().size() > MAX_EVENTS_PER_GUILD) {
                 return CompletableFuture.completedFuture(
-                        "Ce serveur a déjà " + planned + " événements à venir et Discord en autorise "
-                                + MAX_EVENTS_PER_GUILD + " : rien n'a été créé.");
+                        Messages.get(locale, "series.report.limit", planned, MAX_EVENTS_PER_GUILD));
             }
             return downloadImage(draft.image()).thenCompose(image -> new EventSeriesCreation<>(
                     (EventSeriesPlanner.Session session) ->
@@ -67,8 +69,8 @@ public class EventSeriesService {
                     (ScheduledEvent event) -> event.delete().submit())
                     .run(draft.sessions())
                     .thenCompose(result -> result.failure().isPresent()
-                            ? CompletableFuture.completedFuture(failureReport(guild, result))
-                            : announce(guild, draft, settings, result.events())));
+                            ? CompletableFuture.completedFuture(failureReport(locale, guild, result))
+                            : announce(locale, guild, draft, settings, result.events())));
         });
     }
 
@@ -112,22 +114,26 @@ public class EventSeriesService {
         return action;
     }
 
-    private static String failureReport(Guild guild, EventSeriesCreation.Result<ScheduledEvent> result) {
+    private static String failureReport(
+            ServerLocale locale, Guild guild, EventSeriesCreation.Result<ScheduledEvent> result) {
         logger.error("Création d'une série interrompue sur le serveur {}", guild.getId(), result.failure().get());
         if (result.events().isEmpty()) {
-            return "Discord a refusé un événement. La série a été annulée : il n'en reste rien.";
+            return Messages.get(locale, "series.report.rolled-back");
         }
-        return "Discord a refusé un événement et la série n'a pas pu être entièrement annulée. À supprimer à la main :\n"
+        return Messages.get(locale, "series.report.partial") + "\n"
                 + result.events().stream().map(ScheduledEvent::getJumpUrl).collect(Collectors.joining("\n"));
     }
 
     private static CompletableFuture<String> announce(
+            ServerLocale locale,
             Guild guild,
             EventSeriesDraft draft,
             EventSeriesSettings settings,
             List<ScheduledEvent> events
     ) {
-        String created = events.size() == 1 ? "✅ Événement créé." : "✅ " + events.size() + " événements créés.";
+        String created = events.size() == 1
+                ? Messages.get(locale, "series.report.created-one")
+                : Messages.get(locale, "series.report.created-many", events.size());
         if (settings.announcementChannelId().isEmpty()) {
             return CompletableFuture.completedFuture(created);
         }
@@ -136,6 +142,7 @@ public class EventSeriesService {
         return CompletableFuture.completedFuture(channelId)
                 .thenCompose(id -> LogChannelResolver.getInstance().resolve(guild, id))
                 .thenCompose(channel -> send(
+                        locale,
                         guild,
                         channel.orElseThrow(() -> new IllegalStateException("Salon d'annonce introuvable")),
                         draft,
@@ -144,11 +151,10 @@ public class EventSeriesService {
                 .handle((pinged, error) -> {
                     if (error != null) {
                         logger.warn("Annonce d'une série impossible sur le serveur {}", guild.getId(), error);
-                        return created + " L'annonce n'a pas pu être publiée dans <#" + channelId + ">.";
+                        return created + " " + Messages.get(locale, "series.report.announce-failed", channelId);
                     }
-                    return created + " Annonce publiée dans <#" + channelId + ">."
-                            + (pinged ? "" : " Le rôle réglé n'a pas été notifié : il a disparu, ou je n'ai pas le droit "
-                            + "de le mentionner.");
+                    return created + " " + Messages.get(locale, "series.report.announced", channelId)
+                            + (pinged ? "" : " " + Messages.get(locale, "series.report.not-pinged"));
                 });
     }
 
@@ -156,6 +162,7 @@ public class EventSeriesService {
      * @return faux si un rôle est réglé mais que Discord ne le notifiera pas
      */
     private static CompletableFuture<Boolean> send(
+            ServerLocale locale,
             Guild guild,
             GuildMessageChannel channel,
             EventSeriesDraft draft,
@@ -167,6 +174,7 @@ public class EventSeriesService {
                 settings.announcementMessage(), draft.title(), Optional.ofNullable(role).map(Role::getId));
         ImageProxy image = events.getFirst().getImage();
         MessageCreateAction message = channel.sendMessageComponents(EventSeriesMessages.announcement(
+                        locale,
                         draft,
                         text,
                         events.stream().map(ScheduledEvent::getJumpUrl).toList(),

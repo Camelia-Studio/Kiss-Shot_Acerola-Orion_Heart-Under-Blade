@@ -5,6 +5,7 @@ import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import org.camelia.studio.kiss.shot.acerola.listeners.ModuleAwareListener;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleResourcePurpose;
 import org.camelia.studio.kiss.shot.acerola.models.ModuleType;
+import org.camelia.studio.kiss.shot.acerola.services.ServerLocales;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.AutomaticSanctionExecutor;
 import org.camelia.studio.kiss.shot.acerola.services.moderation.ModerationSettings;
 import org.jetbrains.annotations.NotNull;
@@ -41,7 +42,7 @@ public class AutoBanChannelListener extends ModuleAwareListener {
                 settings.timeout(),
                 settings.banHistoryDays(),
                 settings.deleteMessage(),
-                "Publication dans un salon déclencheur",
-                "Salon : " + channelMention));
+                ServerLocales.text(event.getGuild(), "sanction.rule.channel"),
+                ServerLocales.text(event.getGuild(), "sanction.rule.channel.details", channelMention)));
     }
 }

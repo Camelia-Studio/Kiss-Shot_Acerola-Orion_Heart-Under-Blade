@@ -46,7 +46,7 @@
 | Vocal | `/record` |
 | Événements | `/serie` |
 | Configuration | `/onboarding`, `/config` |
-| Utilitaires | `/msgsend`, `/msgedit`, `/ping` |
+| Utilitaires | `/help`, `/msgsend`, `/msgedit`, `/ping` |
 
 Les commandes sont enregistrées globalement et ne sont utilisables que dans un serveur Discord.
 
